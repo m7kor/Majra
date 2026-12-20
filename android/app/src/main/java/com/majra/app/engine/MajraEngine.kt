@@ -290,6 +290,13 @@ class MajraEngine(
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
                 )
             }
+            "X (Twitter)" -> {
+                val apiArg = when (attempt) {
+                    1 -> "twitter:api=syndication"
+                    else -> "twitter:api=legacy"
+                }
+                req.addOption("--extractor-args", apiArg)
+            }
         }
     }
 
@@ -307,12 +314,194 @@ class MajraEngine(
             low.contains("signature") ||
             low.contains("player") ||
             low.contains("unable to extract") ||
-            low.contains("requested format is not available")
+            low.contains("requested format is not available") ||
+            low.contains("guest token") ||
+            low.contains("querying api") ||
+            low.contains("twitter") ||
+            low.contains("nsfw") ||
+            low.contains("no video could be found")
+    }
+
+    private fun resolveRedirectIfShort(url: String): String {
+        if (!url.contains("://t.co/", ignoreCase = true)) return url
+        return runCatching {
+            val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                requestMethod = "HEAD"
+                connectTimeout = 10_000
+                readTimeout = 10_000
+            }
+            val loc = conn.getHeaderField("Location")
+            conn.disconnect()
+            if (!loc.isNullOrBlank() && loc.startsWith("http")) UrlValidator.cleanUrl(loc) else url
+        }.getOrDefault(url)
+    }
+
+    private data class FxTwitterMedia(
+        val meta: VideoMetadata,
+        val directMp4Url: String
+    )
+
+    /**
+     * Anonymous, login-free fallback for X (Twitter) using api.fxtwitter.com.
+     * Works for public videos, quote tweets, and GIFs with zero cookies required.
+     */
+    private fun fetchFxTwitterMedia(url: String): FxTwitterMedia? {
+        val statusId = UrlValidator.extractTwitterStatusId(url) ?: return null
+        return runCatching {
+            val apiUrl = "https://api.fxtwitter.com/status/$statusId"
+            val conn = (java.net.URL(apiUrl).openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15_000
+                readTimeout = 15_000
+                setRequestProperty("User-Agent", "Majra-Android/3.2.4")
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                if (conn.responseCode !in 200..299) return@runCatching null
+                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val root = JSONObject(body)
+                val tweet = root.optJSONObject("tweet") ?: return@runCatching null
+                val media = tweet.optJSONObject("media") ?: return@runCatching null
+                val videos = media.optJSONArray("videos") ?: return@runCatching null
+                if (videos.length() == 0) return@runCatching null
+                val video = videos.optJSONObject(0) ?: return@runCatching null
+                val mp4Url = video.optString("url", "")
+                if (!mp4Url.startsWith("http")) return@runCatching null
+
+                val author = tweet.optJSONObject("author")
+                val channel = author?.optString("name")?.ifEmpty { author.optString("screen_name", "X") } ?: "X"
+                val text = tweet.optString("text", "").replace(Regex("""https?://\S+"""), "").trim()
+                val title = text.ifEmpty { "X Video $statusId" }.take(120)
+                val w = video.optInt("width", 1280)
+                val h = video.optInt("height", 720)
+                val dur = video.optDouble("duration", 0.0).roundToInt().coerceAtLeast(0)
+                val thumb = video.optString("thumbnail_url", "")
+                val views = tweet.optLong("views", 0L).coerceAtLeast(0L)
+                val res = maxOf(h, 360)
+                val resName = when {
+                    res >= 1080 -> "Full HD"
+                    res >= 720 -> "HD"
+                    else -> "SD"
+                }
+
+                val qualities = mutableListOf(
+                    VideoQuality(
+                        id = "${res}p30",
+                        res = res,
+                        label = "${res}p",
+                        name = resName,
+                        fps = 30,
+                        codec = "H.264",
+                        mbps = 3.5,
+                        compat = true
+                    )
+                )
+
+                val variants = video.optJSONArray("variants")
+                if (variants != null && variants.length() > 0) {
+                    val parsed = mutableListOf<Pair<Int, String>>()
+                    for (i in 0 until variants.length()) {
+                        val v = variants.optJSONObject(i) ?: continue
+                        val ct = v.optString("content_type", "")
+                        val vu = v.optString("url", "")
+                        val br = v.optInt("bitrate", 0)
+                        if (ct.contains("mp4") && vu.startsWith("http")) {
+                            parsed.add(br to vu)
+                        }
+                    }
+                    if (parsed.isNotEmpty()) {
+                        parsed.sortByDescending { it.first }
+                    }
+                }
+
+                FxTwitterMedia(
+                    meta = VideoMetadata(
+                        id = statusId,
+                        url = "https://x.com/i/status/$statusId",
+                        platform = "X (Twitter)",
+                        title = title,
+                        channel = channel,
+                        duration = dur,
+                        views = views,
+                        age = "حديثًا",
+                        thumb = thumb,
+                        videoQualities = qualities,
+                        previewStreamUrl = mp4Url
+                    ),
+                    directMp4Url = mp4Url
+                )
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    private fun downloadDirectHttpFile(
+        fileUrl: String,
+        destFile: File,
+        jobId: String
+    ) {
+        val conn = (java.net.URL(fileUrl).openConnection() as java.net.HttpURLConnection).apply {
+            instanceFollowRedirects = true
+            connectTimeout = 20_000
+            readTimeout = 30_000
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+        }
+        try {
+            if (conn.responseCode !in 200..299) {
+                throw IllegalStateException("فشل تنزيل الفيديو (${conn.responseCode})")
+            }
+            val total = conn.contentLengthLong
+            var downloaded = 0L
+            var lastTick = System.currentTimeMillis()
+            var lastBytes = 0L
+            conn.inputStream.use { input ->
+                destFile.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        if (cancelledIds.contains(jobId)) throw CancellationException("cancelled")
+                        val read = input.read(buf)
+                        if (read == -1) break
+                        out.write(buf, 0, read)
+                        downloaded += read
+                        val now = System.currentTimeMillis()
+                        if (now - lastTick >= 250L) {
+                            val dt = ((now - lastTick) / 1000.0).coerceAtLeast(0.05)
+                            val speed = (downloaded - lastBytes) / dt
+                            val pct = if (total > 0L) ((downloaded.toDouble() / total) * 100.0).toFloat().coerceIn(0f, 99f) else 0f
+                            lastTick = now
+                            lastBytes = downloaded
+                            updateJob(jobId) {
+                                it.copy(
+                                    status = JobStatus.DOWNLOADING,
+                                    percent = pct,
+                                    downloadedBytes = downloaded,
+                                    totalBytes = total.coerceAtLeast(0L),
+                                    speedBytesPerSec = speed,
+                                    stageText = "جاري التحميل · ${String.format(java.util.Locale.US, "%.1f", pct)}%"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (destFile.length() < 10_000L) {
+                throw IllegalStateException("ملف الفيديو غير مكتمل")
+            }
+        } finally {
+            conn.disconnect()
+        }
     }
 
     suspend fun analyzeUrl(rawUrl: String): VideoMetadata = withContext(Dispatchers.IO) {
-        val url = UrlValidator.cleanUrl(UrlValidator.validate(rawUrl))
+        val validated = UrlValidator.validate(rawUrl)
+        val url = UrlValidator.cleanUrl(resolveRedirectIfShort(validated))
+        val isTwitter = UrlValidator.detectPlatform(url) == "X (Twitter)"
         if (!ensureInitialized()) {
+            if (isTwitter) {
+                fetchFxTwitterMedia(url)?.let { return@withContext it.meta }
+            }
             throw IllegalStateException(_initError.value ?: "تعذر تهيئة محرك التحليل")
         }
 
@@ -335,15 +524,19 @@ class MajraEngine(
                 lastError = e
                 val msg = e.message.orEmpty()
                 if (!shouldRetryWithFallback(msg, attempt)) {
-                    throw IllegalStateException(localizeErrorAr(msg), e)
+                    break
                 }
                 Log.w(TAG, "Analyze attempt $attempt failed, retrying with fallback client: $msg")
             }
         }
-        if (lastError != null) {
-            throw IllegalStateException(localizeErrorAr(lastError.message.orEmpty()), lastError)
-        }
-        if (out.isEmpty()) {
+        if (lastError != null || out.isEmpty()) {
+            // Login-free X (Twitter) fallback via api.fxtwitter.com
+            if (isTwitter) {
+                fetchFxTwitterMedia(url)?.let { return@withContext it.meta }
+            }
+            if (lastError != null) {
+                throw IllegalStateException(localizeErrorAr(lastError.message.orEmpty()), lastError)
+            }
             throw IllegalStateException("لم نتمكن من جلب معلومات هذا الرابط")
         }
 
@@ -802,6 +995,17 @@ class MajraEngine(
                         throw e
                     }
                     Log.w(TAG, "Download job $jobId attempt $attempt failed, retrying: $msg")
+                }
+            }
+            if (dlError != null) {
+                // Login-free X (Twitter) direct MP4 fallback via api.fxtwitter.com
+                if (UrlValidator.detectPlatform(cleanTargetUrl) == "X (Twitter)" && req.mode != DownloadMode.AUDIO_ONLY) {
+                    val fx = fetchFxTwitterMedia(cleanTargetUrl)
+                    if (fx != null) {
+                        val dest = File(jobDir, "$baseName.mp4")
+                        downloadDirectHttpFile(fx.directMp4Url, dest, jobId)
+                        dlError = null
+                    }
                 }
             }
             if (dlError != null) throw dlError

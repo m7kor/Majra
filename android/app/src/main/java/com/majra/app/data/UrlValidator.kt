@@ -14,7 +14,8 @@ object UrlValidator {
         "twitter.com",
         "x.com",
         "fxtwitter.com",
-        "vxtwitter.com"
+        "vxtwitter.com",
+        "t.co"
     )
 
     private val URL_REGEX = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
@@ -68,9 +69,13 @@ object UrlValidator {
         return when {
             host.contains("tiktok") -> "TikTok"
             host.contains("instagram") -> "Instagram"
-            host == "x.com" || host.endsWith(".x.com") || host.contains("twitter.com") -> "X (Twitter)"
+            host == "x.com" || host.endsWith(".x.com") || host.contains("twitter.com") || host == "t.co" -> "X (Twitter)"
             else -> "YouTube"
         }
+    }
+
+    fun extractTwitterStatusId(url: String): String? {
+        return Regex("""/status/(\d+)""").find(url)?.groupValues?.getOrNull(1)
     }
 
     /**
