@@ -13,8 +13,8 @@ android {
         applicationId = "com.majra.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 324
-        versionName = "3.2.4"
+        versionCode = 325
+        versionName = "3.2.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
