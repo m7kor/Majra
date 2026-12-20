@@ -59,6 +59,20 @@ jobs:
       - name: Run regression tests
         run: python -m unittest tests/test_regressions.py -v
 
+      - name: Stage real FFmpeg & ffprobe binaries for bundling
+        shell: pwsh
+        run: |
+          $chocoBin = Get-ChildItem "C:\ProgramData\chocolatey\lib\ffmpeg" -Recurse -Filter "ffmpeg.exe" -ErrorAction SilentlyContinue |
+            Where-Object { $_.Length -gt 5MB } | Select-Object -First 1
+          if (-not $chocoBin) {
+            $cmd = (Get-Command ffmpeg -ErrorAction Stop).Source
+            $chocoBin = Get-Item $cmd
+          }
+          $dir = $chocoBin.DirectoryName
+          Copy-Item (Join-Path $dir "ffmpeg.exe") ".\ffmpeg.exe" -Force
+          Copy-Item (Join-Path $dir "ffprobe.exe") ".\ffprobe.exe" -Force
+          Write-Host "Bundling FFmpeg from $dir ($([math]::Round($chocoBin.Length/1MB, 1)) MB)"
+
       - name: Build Windows EXE (PyInstaller)
         run: pyinstaller --clean --noconfirm Majra.spec
 

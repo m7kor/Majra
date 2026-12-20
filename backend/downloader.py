@@ -255,6 +255,40 @@ class MajraEngine:
             self._save_state()
 
     @staticmethod
+    def _find_ffmpeg_dir() -> Optional[str]:
+        candidates = []
+        # 1. Bundled inside PyInstaller single-file EXE (sys._MEIPASS)
+        meipass = getattr(sys, '_MEIPASS', None)
+        if meipass:
+            candidates.append(meipass)
+        # 2. Next to executable or repo root
+        if getattr(sys, 'frozen', False):
+            candidates.append(os.path.dirname(sys.executable))
+        candidates.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        # 3. Real binaries on PATH (resolve shims when possible)
+        which_ff = shutil.which('ffmpeg')
+        if which_ff:
+            candidates.append(os.path.dirname(os.path.realpath(which_ff)))
+        # 4. Common Windows install folders (Scoop, WinGet, YTSage, C:\ffmpeg)
+        if os.name == 'nt':
+            home = os.path.expanduser('~')
+            candidates.extend([
+                os.path.join(home, 'scoop', 'apps', 'ffmpeg', 'current', 'bin'),
+                os.path.join(home, 'AppData', 'Local', 'Microsoft', 'WinGet', 'Links'),
+                os.path.join(home, 'AppData', 'Local', 'Programs', 'YTSage'),
+                r'C:\ffmpeg\bin',
+                r'C:\ProgramData\chocolatey\lib\ffmpeg\tools\ffmpeg\bin',
+            ])
+        for d in candidates:
+            if not d or not os.path.isdir(d):
+                continue
+            ff = os.path.join(d, 'ffmpeg.exe' if os.name == 'nt' else 'ffmpeg')
+            fp = os.path.join(d, 'ffprobe.exe' if os.name == 'nt' else 'ffprobe')
+            if os.path.isfile(ff) and os.path.isfile(fp):
+                return d
+        return None
+
+    @staticmethod
     def _base_ydl_opts() -> Dict[str, Any]:
         opts: Dict[str, Any] = {
             'quiet': True,
@@ -265,6 +299,9 @@ class MajraEngine:
             'socket_timeout': 25,
             'retries': 3,
         }
+        ffmpeg_dir = MajraEngine._find_ffmpeg_dir()
+        if ffmpeg_dir:
+            opts['ffmpeg_location'] = ffmpeg_dir
         # Locate node.exe explicitly to solve YouTube bot check challenges
         node_candidates = [
             shutil.which('node'),
@@ -462,7 +499,7 @@ class MajraEngine:
             if not math.isfinite(start) or not math.isfinite(end) or start < 0 or end <= start or (opts.get('duration') and end > float(opts['duration']) + 1):
                 raise ValueError('أوقات القص غير صالحة')
             opts['from'], opts['to'] = start, end
-        if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
+        if not self._find_ffmpeg_dir():
             raise ValueError('يلزم تثبيت FFmpeg و ffprobe وإضافتهما إلى PATH ثم إعادة تشغيل التطبيق')
         with self._lock:
             import uuid

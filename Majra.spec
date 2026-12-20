@@ -6,6 +6,9 @@ datas = [('templates', 'templates')]
 if os.path.isdir('static'):
     datas.append(('static', 'static'))
 binaries = []
+for bin_name in ('ffmpeg.exe', 'ffprobe.exe'):
+    if os.path.isfile(bin_name):
+        binaries.append((bin_name, '.'))
 hiddenimports = ['yt_dlp_ejs', 'curl_cffi', 'mutagen', 'PIL']
 datas += collect_data_files('yt_dlp_ejs')
 binaries += collect_dynamic_libs('curl_cffi')
