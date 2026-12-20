@@ -1,0 +1,86 @@
+name: Build & Release Majra Windows
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'app.py'
+      - 'server.py'
+      - 'backend/**'
+      - 'templates/**'
+      - 'static/**'
+      - 'Majra.spec'
+      - 'requirements.txt'
+      - '.github/workflows/windows-build.yml'
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+    paths:
+      - 'app.py'
+      - 'server.py'
+      - 'backend/**'
+      - 'templates/**'
+      - 'static/**'
+      - 'Majra.spec'
+      - 'requirements.txt'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional existing tag to attach the Windows EXE to (e.g. v3.3.0)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run regression tests
+        run: python -m unittest tests/test_regressions.py -v
+
+      - name: Build Windows EXE (PyInstaller)
+        run: pyinstaller --clean --noconfirm Majra.spec
+
+      - name: Rename EXE with version tag
+        shell: pwsh
+        run: |
+          $ver = "${{ inputs.release_tag }}"
+          if ([string]::IsNullOrWhiteSpace($ver)) {
+            $ver = "${{ github.ref_name }}"
+          }
+          if (-not $ver.StartsWith("v")) { $ver = "latest" }
+          New-Item -ItemType Directory -Force -Path dist_win | Out-Null
+          Copy-Item "dist\Majra.exe" "dist_win\Majra-$ver-Windows-x64.exe" -Force
+          Write-Host "Prepared dist_win\Majra-$ver-Windows-x64.exe"
+
+      - name: Upload Windows EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: majra-windows-exe
+          path: dist_win/*.exe
+          if-no-files-found: error
+
+      - name: Publish Windows EXE to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/') || inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag != '' && inputs.release_tag || github.ref_name }}
+          files: dist_win/*.exe
+          generate_release_notes: true
