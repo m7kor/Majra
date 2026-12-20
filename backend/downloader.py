@@ -120,11 +120,22 @@ class MajraEngine:
         if not isinstance(url, str):
             raise ValueError('الرابط غير صالح')
         url = url.strip()
+        if not url:
+            raise ValueError('يرجى إدخال رابط فيديو أو صوت صالح')
         parts = urlsplit(url)
-        host = (parts.hostname or '').lower()
-        domains = ('youtube.com', 'youtu.be', 'tiktok.com', 'instagram.com', 'twitter.com', 'x.com', 'fxtwitter.com', 'vxtwitter.com', 't.co')
-        if parts.scheme not in ('http', 'https') or parts.username or parts.password or parts.port not in (None, 80, 443) or not any(host == d or host.endswith('.' + d) for d in domains):
-            raise ValueError('أدخل رابط يوتيوب أو تيك توك أو إنستغرام أو X (تويتر) صالحًا')
+        host = (parts.hostname or '').lower().rstrip('.')
+        if parts.scheme not in ('http', 'https') or parts.username or parts.password or parts.port not in (None, 80, 443):
+            raise ValueError('أدخل رابطًا عامًا صالحًا (http/https) من أي منصة مدعومة')
+        # Strict SSRF guard: allow all public domains (1700+ yt-dlp sites), block local/LAN/raw IPs
+        import ipaddress
+        if not host or '.' not in host or host.endswith(('.local', '.localhost', '.internal')) or ':' in host:
+            raise ValueError('أدخل رابطًا عامًا صالحًا (http/https) من أي منصة مدعومة')
+        try:
+            ipaddress.ip_address(host)
+            raise ValueError('لا يُسمح باستخدام عناوين IP مباشرة')
+        except ValueError as e:
+            if 'عناوين IP' in str(e):
+                raise
         return url
 
     @staticmethod

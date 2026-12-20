@@ -87,6 +87,7 @@ fun SettingsBottomSheet(
     onResetSettings: () -> Unit
 ) {
     val p = MajraTheme.palette
+    val en = MajraTheme.isEnglish
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var clearArmed by remember { mutableStateOf(false) }
 
@@ -121,18 +122,18 @@ fun SettingsBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(Icons.Rounded.Tune, contentDescription = null, tint = p.accent, modifier = Modifier.size(20.dp))
-                    Text("الإعدادات", color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(if (en) "Settings" else "الإعدادات", color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 MajraIconButton(
                     icon = Icons.Rounded.Close,
-                    contentDescription = "إغلاق",
+                    contentDescription = if (en) "Close" else "إغلاق",
                     onClick = onDismiss,
                     size = 32.dp
                 )
             }
 
             // Max concurrent
-            SettingsField(label = "الحد الأقصى للتحميلات المتزامنة") {
+            SettingsField(label = if (en) "Max concurrent downloads" else "الحد الأقصى للتحميلات المتزامنة") {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -159,12 +160,12 @@ fun SettingsBottomSheet(
             }
 
             // Speed limit
-            SettingsField(label = "تحديد السرعة الإجمالي (يُقسَّم على النشِطة)") {
+            SettingsField(label = if (en) "Total speed limit (split across active)" else "تحديد السرعة الإجمالي (يُقسَّم على النشِطة)") {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    listOf(0 to "بلا حد", 2 to "2 MB/s", 5 to "5 MB/s", 10 to "10 MB/s", 20 to "20 MB/s").forEach { (v, label) ->
+                    listOf(0 to (if (en) "Unlimited" else "بلا حد"), 2 to "2 MB/s", 5 to "5 MB/s", 10 to "10 MB/s", 20 to "20 MB/s").forEach { (v, label) ->
                         MajraChip(
                             text = label,
                             selected = settings.speedLimitMb == v,
@@ -175,14 +176,19 @@ fun SettingsBottomSheet(
             }
 
             // Notify mode
-            SettingsField(label = "عند اكتمال التحميل") {
+            SettingsField(label = if (en) "When download finishes" else "عند اكتمال التحميل") {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     NotifyMode.entries.forEach { mode ->
+                        val label = when (mode) {
+                            NotifyMode.SOUND -> if (en) "Notify + Sound" else "إشعار + نغمة"
+                            NotifyMode.NOTIFY -> if (en) "Notify only" else "إشعار فقط"
+                            NotifyMode.SILENT -> if (en) "Silent" else "صامت"
+                        }
                         MajraChip(
-                            text = mode.labelAr,
+                            text = label,
                             selected = settings.notifyMode == mode,
                             onClick = { onUpdateSettings { it.copy(notifyMode = mode) } }
                         )
@@ -191,7 +197,7 @@ fun SettingsBottomSheet(
             }
 
             // Engine & aria2c
-            SettingsField(label = "محرك التحميل") {
+            SettingsField(label = if (en) "Download Engine" else "محرك التحميل") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -206,8 +212,8 @@ fun SettingsBottomSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("مسرّع aria2c", color = p.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            Text("اتصالات متعددة للملفات الكبيرة", color = p.text3, fontSize = 11.sp)
+                            Text(if (en) "aria2c Accelerator" else "مسرّع aria2c", color = p.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text(if (en) "Multi-connection for large files" else "اتصالات متعددة للملفات الكبيرة", color = p.text3, fontSize = 11.sp)
                         }
                         MajraSwitch(
                             checked = settings.useAria2c,
@@ -228,11 +234,11 @@ fun SettingsBottomSheet(
                         if (ytdlpUpdating) {
                             CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = p.accent)
                             Spacer(Modifier.width(8.dp))
-                            Text("جارٍ تحديث yt-dlp…", color = p.text2, fontSize = 12.5.sp)
+                            Text(if (en) "Updating yt-dlp…" else "جارٍ تحديث yt-dlp…", color = p.text2, fontSize = 12.5.sp)
                         } else {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, tint = p.text2, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("تحديث محرك yt-dlp", color = p.text2, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                            Text(if (en) "Update yt-dlp engine" else "تحديث محرك yt-dlp", color = p.text2, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                         }
                     }
 
@@ -256,7 +262,7 @@ fun SettingsBottomSheet(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "تسجيل الدخول وحفظ الكوكيز تلقائيًا",
+                            text = if (en) "Sign in & save cookies (optional)" else "تسجيل الدخول وحفظ الكوكيز تلقائيًا",
                             color = p.accent,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold
@@ -287,7 +293,11 @@ fun SettingsBottomSheet(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (hasCookies) "تم تحميل cookies.txt" else "استيراد cookies.txt",
+                                text = if (hasCookies) {
+                                    if (en) "cookies.txt loaded" else "تم تحميل cookies.txt"
+                                } else {
+                                    if (en) "Import cookies.txt" else "استيراد cookies.txt"
+                                },
                                 color = if (hasCookies) p.ok else p.text2,
                                 fontSize = 12.sp
                             )
@@ -295,7 +305,7 @@ fun SettingsBottomSheet(
                         if (hasCookies) {
                             MajraIconButton(
                                 icon = Icons.Rounded.DeleteOutline,
-                                contentDescription = "حذف الكوكيز",
+                                contentDescription = if (en) "Delete cookies" else "حذف الكوكيز",
                                 onClick = onClearCookies,
                                 size = 38.dp,
                                 tint = p.accent
@@ -306,7 +316,7 @@ fun SettingsBottomSheet(
             }
 
             // GitHub updates
-            SettingsField(label = "تحديثات التطبيق (GitHub)") {
+            SettingsField(label = if (en) "App Updates (GitHub)" else "تحديثات التطبيق (GitHub)") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -320,7 +330,7 @@ fun SettingsBottomSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("الإصدار الحالي", color = p.text2, fontSize = 12.5.sp)
+                        Text(if (en) "Current version" else "الإصدار الحالي", color = p.text2, fontSize = 12.5.sp)
                         LtrText(text = "v${BuildConfig.VERSION_NAME}", color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
 
@@ -349,7 +359,7 @@ fun SettingsBottomSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("التحقق التلقائي عند التشغيل", color = p.text2, fontSize = 12.sp)
+                        Text(if (en) "Auto-check on startup" else "التحقق التلقائي عند التشغيل", color = p.text2, fontSize = 12.sp)
                         MajraSwitch(
                             checked = settings.autoCheckUpdate,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(autoCheckUpdate = v) } }
@@ -369,11 +379,11 @@ fun SettingsBottomSheet(
                         if (updateChecking) {
                             CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = p.accent)
                             Spacer(Modifier.width(7.dp))
-                            Text("جارٍ الفحص…", color = p.text2, fontSize = 12.5.sp)
+                            Text(if (en) "Checking…" else "جارٍ الفحص…", color = p.text2, fontSize = 12.5.sp)
                         } else {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, tint = p.text2, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("التحقق من وجود تحديث الآن", color = p.text2, fontSize = 12.5.sp)
+                            Text(if (en) "Check for updates now" else "التحقق من وجود تحديث الآن", color = p.text2, fontSize = 12.5.sp)
                         }
                     }
 
@@ -414,7 +424,11 @@ fun SettingsBottomSheet(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (clearArmed) "متأكد؟ اضغط مجددًا" else "مسح السجل",
+                        text = if (clearArmed) {
+                            if (en) "Sure? Tap again" else "متأكد؟ اضغط مجددًا"
+                        } else {
+                            if (en) "Clear history" else "مسح السجل"
+                        },
                         color = if (clearArmed) Color.White else p.accent,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
@@ -433,7 +447,7 @@ fun SettingsBottomSheet(
                 ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = null, tint = p.text2, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("استعادة الافتراضي", color = p.text2, fontSize = 13.sp)
+                    Text(if (en) "Reset defaults" else "استعادة الافتراضي", color = p.text2, fontSize = 13.sp)
                 }
             }
 
@@ -463,6 +477,7 @@ fun UpdateReleaseDialog(
     onDismiss: () -> Unit
 ) {
     val p = MajraTheme.palette
+    val en = MajraTheme.isEnglish
     val context = LocalContext.current
 
     AlertDialog(
@@ -483,7 +498,7 @@ fun UpdateReleaseDialog(
                     Icon(Icons.Rounded.ArrowDownward, contentDescription = null, tint = p.accent, modifier = Modifier.size(18.dp))
                 }
                 Column {
-                    Text(info.title.ifEmpty { "يتوفر تحديث جديد!" }, color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(info.title.ifEmpty { if (en) "New update available!" else "يتوفر تحديث جديد!" }, color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     LtrText(text = info.latestVersion, color = p.accent, fontSize = 12.sp)
                 }
             }
@@ -502,7 +517,7 @@ fun UpdateReleaseDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("جارٍ تنزيل التحديث…", color = p.text, fontSize = 12.sp)
+                            Text(if (en) "Downloading update…" else "جارٍ تنزيل التحديث…", color = p.text, fontSize = 12.sp)
                             LtrText(text = "${downloadProgress.toInt()}%", color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         CelledProgressBar(percent = downloadProgress, indeterminate = downloadProgress <= 0f)
@@ -537,9 +552,9 @@ fun UpdateReleaseDialog(
                 )
                 Text(
                     when {
-                        downloading -> "جارٍ التنزيل…"
-                        info.apkDownloadUrl != null -> "تنزيل وتثبيت التحديث"
-                        else -> "فتح الإصدار"
+                        downloading -> if (en) "Downloading…" else "جارٍ التنزيل…"
+                        info.apkDownloadUrl != null -> if (en) "Download & install" else "تنزيل وتثبيت التحديث"
+                        else -> if (en) "Open release" else "فتح الإصدار"
                     },
                     color = Color.White,
                     fontSize = 13.sp,
@@ -550,7 +565,7 @@ fun UpdateReleaseDialog(
         dismissButton = {
             if (!downloading) {
                 Text(
-                    text = "لاحقًا",
+                    text = if (en) "Later" else "لاحقًا",
                     color = p.text2,
                     fontSize = 13.sp,
                     modifier = Modifier

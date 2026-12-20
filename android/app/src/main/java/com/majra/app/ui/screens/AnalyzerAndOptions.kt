@@ -116,9 +116,9 @@ fun AnalyzerSection(
                 fontWeight = FontWeight.SemiBold
             )
             LtrText(
-                text = "YT · TT · IG · X",
+                text = "YT · TT · IG · X · +1700",
                 color = p.text2,
-                fontSize = 11.5.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -145,10 +145,10 @@ fun AnalyzerSection(
                 ) {
                     if (urlInput.isEmpty()) {
                         Text(
-                            text = "YouTube / TikTok / IG / X",
+                            text = if (en) "Paste any video or audio link…" else "الصق أي رابط فيديو أو صوت…",
                             color = p.text3,
                             fontSize = 12.5.sp,
-                            fontFamily = MajraTheme.monoFamily,
+                            fontFamily = if (en) MajraTheme.monoFamily else MajraTheme.sansFamily,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

@@ -3,22 +3,13 @@ package com.majra.app.data
 import java.net.URI
 
 /**
- * Mirrors Majra's strict URL validation rules (backend/downloader.py:validate_url).
+ * Universal, SSRF-safe URL validator supporting all 1,700+ yt-dlp sites
+ * (YouTube, TikTok, Instagram, X, Facebook, Reddit, Twitch, Kick, Vimeo, SoundCloud, etc.)
+ * while strictly blocking localhost, private LAN IPs, link-local, and non-HTTP schemes.
  */
 object UrlValidator {
-    private val ALLOWED_DOMAINS = listOf(
-        "youtube.com",
-        "youtu.be",
-        "tiktok.com",
-        "instagram.com",
-        "twitter.com",
-        "x.com",
-        "fxtwitter.com",
-        "vxtwitter.com",
-        "t.co"
-    )
-
     private val URL_REGEX = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
+    private val IPV4_REGEX = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""")
 
     fun extractFirstUrl(text: String): String? {
         return extractAllUrls(text).firstOrNull()
@@ -46,15 +37,36 @@ object UrlValidator {
         }
     }
 
+    private fun isUnsafeHost(host: String): Boolean {
+        val h = host.lowercase().trimEnd('.').removePrefix("[").removeSuffix("]")
+        if (h.isEmpty() || !h.contains('.')) {
+            // Reject single-label hosts like "localhost", "intranet", and IPv6 loopback "::1"
+            return true
+        }
+        if (h == "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal")) {
+            return true
+        }
+        if (h.contains(':')) {
+            // Reject IPv6 literals for strict SSRF safety
+            return true
+        }
+        val ipMatch = IPV4_REGEX.matchEntire(h)
+        if (ipMatch != null) {
+            // Reject all raw IPv4 literals (loopback, private LAN, link-local, metadata endpoints)
+            return true
+        }
+        return false
+    }
+
     fun validate(raw: String): String {
         val url = raw.trim()
         if (url.isEmpty()) {
-            throw IllegalArgumentException("يرجى إدخال رابط فيديو من يوتيوب أو تيك توك أو إنستغرام أو X (تويتر)")
+            throw IllegalArgumentException("يرجى إدخال رابط فيديو أو صوت صالح")
         }
         val uri = try {
             URI(url)
         } catch (_: Exception) {
-            throw IllegalArgumentException("أدخل رابط يوتيوب أو تيك توك أو إنستغرام أو X صالحًا")
+            throw IllegalArgumentException("الرابط غير صالح — تحقق من صحة عنوان URL")
         }
 
         val scheme = uri.scheme?.lowercase() ?: ""
@@ -65,21 +77,40 @@ object UrlValidator {
         val validScheme = scheme == "http" || scheme == "https"
         val validUserInfo = userInfo.isNullOrEmpty()
         val validPort = port == -1 || port == 80 || port == 443
-        val validHost = ALLOWED_DOMAINS.any { host == it || host.endsWith(".$it") }
 
-        if (!validScheme || !validUserInfo || !validPort || !validHost) {
-            throw IllegalArgumentException("أدخل رابط يوتيوب أو تيك توك أو إنستغرام أو X صالحًا")
+        if (!validScheme || !validUserInfo || !validPort || isUnsafeHost(host)) {
+            throw IllegalArgumentException("أدخل رابطًا عامًا صالحًا (http/https) من أي منصة مدعومة")
         }
         return url
     }
 
     fun detectPlatform(url: String): String {
-        val host = runCatching { URI(url).host?.lowercase() ?: "" }.getOrDefault("")
+        val host = runCatching { URI(url).host?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: "" }.getOrDefault("")
         return when {
-            host.contains("tiktok") -> "TikTok"
-            host.contains("instagram") -> "Instagram"
-            host == "x.com" || host.endsWith(".x.com") || host.contains("twitter.com") || host == "t.co" -> "X (Twitter)"
-            else -> "YouTube"
+            host.contains("youtube.com") || host == "youtu.be" -> "YouTube"
+            host.contains("tiktok.com") -> "TikTok"
+            host.contains("instagram.com") -> "Instagram"
+            host == "x.com" || host.endsWith(".x.com") || host.contains("twitter.com") ||
+                host.contains("fxtwitter.com") || host.contains("vxtwitter.com") || host == "t.co" -> "X (Twitter)"
+            host.contains("facebook.com") || host == "fb.watch" || host.contains("fb.com") -> "Facebook"
+            host.contains("reddit.com") || host == "redd.it" -> "Reddit"
+            host.contains("twitch.tv") -> "Twitch"
+            host.contains("kick.com") -> "Kick"
+            host.contains("vimeo.com") -> "Vimeo"
+            host.contains("dailymotion.com") || host == "dai.ly" -> "Dailymotion"
+            host.contains("soundcloud.com") -> "SoundCloud"
+            host.contains("snapchat.com") -> "Snapchat"
+            host.contains("pinterest.com") || host == "pin.it" -> "Pinterest"
+            host.contains("threads.net") -> "Threads"
+            host.contains("bilibili.com") || host == "b23.tv" -> "Bilibili"
+            host.contains("streamable.com") -> "Streamable"
+            host.contains("linkedin.com") -> "LinkedIn"
+            host.contains("t.me") || host.contains("telegram.org") -> "Telegram"
+            host.contains("rumble.com") -> "Rumble"
+            host.contains("bandcamp.com") -> "Bandcamp"
+            host.contains("mixcloud.com") -> "Mixcloud"
+            host.isNotEmpty() -> host.substringBefore('.').replaceFirstChar { it.uppercase() }
+            else -> "Web"
         }
     }
 

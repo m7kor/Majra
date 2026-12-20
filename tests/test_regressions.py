@@ -17,9 +17,27 @@ class EngineTests(unittest.TestCase):
         self.engine.default_output_dir = self.tmp.name
 
     def test_platform_urls(self):
-        for url in ['https://youtu.be/abc', 'https://vm.tiktok.com/abc/', 'https://www.instagram.com/reel/abc/', 'https://x.com/user/status/123', 'https://twitter.com/user/status/123?s=20']:
+        for url in [
+            'https://youtu.be/abc',
+            'https://vm.tiktok.com/abc/',
+            'https://www.instagram.com/reel/abc/',
+            'https://x.com/user/status/123',
+            'https://twitter.com/user/status/123?s=20',
+            'https://www.reddit.com/r/videos/comments/abc/test/',
+            'https://vimeo.com/123456',
+            'https://www.twitch.tv/videos/123456',
+            'https://soundcloud.com/artist/track',
+        ]:
             self.assertEqual(self.engine.validate_url(url), url)
-        for url in ['file:///etc/passwd', 'https://youtube.com.evil.test/a', 'https://localhost/a', 'https://user@youtube.com/a']:
+        for url in [
+            'file:///etc/passwd',
+            'https://localhost/a',
+            'https://127.0.0.1/video',
+            'https://192.168.1.1/video',
+            'https://169.254.169.254/latest/meta-data/',
+            'https://user@youtube.com/a',
+            'https://intranet/video',
+        ]:
             with self.assertRaises(ValueError):
                 self.engine.validate_url(url)
 
@@ -105,7 +123,7 @@ class ApiTests(unittest.TestCase):
     def test_input_validation(self):
         for endpoint in ['/api/analyze', '/api/download', '/api/settings']:
             self.assertEqual(self.client.post(endpoint, json=['wrong']).status_code, 400)
-        self.assertEqual(self.client.post('/api/analyze', json={'url': 'https://example.com'}).status_code, 400)
+        self.assertEqual(self.client.post('/api/analyze', json={'url': 'http://127.0.0.1/local'}).status_code, 400)
         self.assertEqual(self.client.post('/api/jobs/missing/cancel').status_code, 404)
 
     def test_history_clear_and_stats(self):
