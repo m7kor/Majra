@@ -454,6 +454,40 @@ class MajraViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun retryAllFailed() {
+        val failedUrls = historyRepo.history.value
+            .filter { it.status == JobStatus.ERROR }
+            .map { it.url }
+            .distinct()
+            .take(15)
+        if (failedUrls.isEmpty()) return
+        val en = _settings.value.language == "en"
+        viewModelScope.launch {
+            var count = 0
+            failedUrls.forEach { url ->
+                runCatching {
+                    engine.enqueueJob(
+                        DownloadRequest(
+                            url = url,
+                            videoId = url.hashCode().toUInt().toString(16),
+                            title = url,
+                            channel = UrlValidator.detectPlatform(url),
+                            thumb = "",
+                            duration = 0
+                        )
+                    )
+                    count++
+                }
+            }
+            if (count > 0) {
+                showToast(
+                    ToastKind.INFO,
+                    if (en) "Re-queued $count failed download(s)" else "تمت إعادة جدولة $count تحميلات فاشلة"
+                )
+            }
+        }
+    }
+
     fun openFile(item: HistoryItem) {
         if (item.finalUri.isEmpty()) {
             showToast(ToastKind.ERR, "الملف غير متوفر")

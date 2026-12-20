@@ -27,7 +27,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -80,6 +87,22 @@ fun MainScreen(viewModel: MajraViewModel) {
         if (uri != null) viewModel.importCookies(uri)
     }
 
+    // Smart Clipboard auto-detection on resume (non-intrusive banner inside AnalyzerSection)
+    var clipboardSuggestion by remember { mutableStateOf<String?>(null) }
+    var dismissedClipboard by remember { mutableStateOf<String?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, settings.allowAllPlatforms) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val clipText = runCatching { clipboard.getText()?.text?.trim().orEmpty() }.getOrDefault("")
+                val found = com.majra.app.data.UrlValidator.extractFirstUrl(clipText, settings.allowAllPlatforms)
+                clipboardSuggestion = if (found != null && found != dismissedClipboard) found else null
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -110,13 +133,24 @@ fun MainScreen(viewModel: MajraViewModel) {
                         urlInput = urlInput,
                         analyzing = analyzing,
                         error = inputError,
+                        clipboardSuggestion = clipboardSuggestion,
+                        onAcceptClipboard = { suggested ->
+                            dismissedClipboard = suggested
+                            clipboardSuggestion = null
+                            viewModel.onUrlInputChange(suggested)
+                            viewModel.analyze(suggested)
+                        },
+                        onDismissClipboard = {
+                            dismissedClipboard = clipboardSuggestion
+                            clipboardSuggestion = null
+                        },
                         onUrlChange = viewModel::onUrlInputChange,
                         onAnalyze = viewModel::analyze,
                         onNoClipboardUrl = {
                             viewModel.showToast(
                                 ToastKind.WARN,
-                                "لا يوجد رابط في الحافظة",
-                                "انسخ رابط الفيديو ثم أعد المحاولة"
+                                if (en) "No link in clipboard" else "لا يوجد رابط في الحافظة",
+                                if (en) "Copy a video link and try again" else "انسخ رابط الفيديو ثم أعد المحاولة"
                             )
                         },
                         onOpenCookiesLogin = viewModel::openCookiesLogin,
@@ -176,6 +210,16 @@ fun MainScreen(viewModel: MajraViewModel) {
                         onRedo = { item ->
                             viewModel.onUrlInputChange(item.url)
                             viewModel.analyze(item.url)
+                        },
+                        onRetryAllFailed = viewModel::retryAllFailed,
+                        onShowError = { item ->
+                            val msg = item.error.ifEmpty { if (en) "Unknown error" else "خطأ غير معروف" }
+                            clipboard.setText(AnnotatedString(msg))
+                            viewModel.showToast(
+                                ToastKind.ERR,
+                                if (en) "Error copied" else "تفاصيل الخطأ (تم النسخ)",
+                                msg
+                            )
                         }
                     )
                 }

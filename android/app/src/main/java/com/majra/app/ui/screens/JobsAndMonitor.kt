@@ -256,6 +256,8 @@ fun MonitorAndHistoryPanel(
     onShareFile: (HistoryItem) -> Unit,
     onCopyUrl: (HistoryItem) -> Unit,
     onRedo: (HistoryItem) -> Unit,
+    onRetryAllFailed: () -> Unit = {},
+    onShowError: (HistoryItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val p = MajraTheme.palette
@@ -327,7 +329,9 @@ fun MonitorAndHistoryPanel(
                     onOpenFile = onOpenFile,
                     onShareFile = onShareFile,
                     onCopyUrl = onCopyUrl,
-                    onRedo = onRedo
+                    onRedo = onRedo,
+                    onRetryAllFailed = onRetryAllFailed,
+                    onShowError = onShowError
                 )
             }
         }
@@ -405,7 +409,9 @@ fun MonitorAndHistoryPanel(
                     onOpenFile = onOpenFile,
                     onShareFile = onShareFile,
                     onCopyUrl = onCopyUrl,
-                    onRedo = onRedo
+                    onRedo = onRedo,
+                    onRetryAllFailed = onRetryAllFailed,
+                    onShowError = onShowError
                 )
             }
         }
@@ -642,12 +648,52 @@ private fun HistoryContent(
     onOpenFile: (HistoryItem) -> Unit,
     onShareFile: (HistoryItem) -> Unit,
     onCopyUrl: (HistoryItem) -> Unit,
-    onRedo: (HistoryItem) -> Unit
+    onRedo: (HistoryItem) -> Unit,
+    onRetryAllFailed: () -> Unit = {},
+    onShowError: (HistoryItem) -> Unit = {}
 ) {
     val p = MajraTheme.palette
     val en = MajraTheme.isEnglish
+    val failedCount = history.count { it.status == JobStatus.ERROR }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (failedCount > 0) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(p.accentDim)
+                    .border(1.dp, p.accent.copy(alpha = 0.4f), RoundedCornerShape(9.dp))
+                    .clickable(onClick = onRetryAllFailed)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (en) "$failedCount failed download(s)" else "$failedCount تحميلات فاشلة",
+                    color = p.text,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        tint = p.accentText,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = if (en) "Retry all" else "إعادة الكل",
+                        color = p.accentText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
         // Filter segmented row
         Row(
             modifier = Modifier
@@ -743,7 +789,8 @@ private fun HistoryContent(
                         onOpen = { onOpenFile(item) },
                         onShare = { onShareFile(item) },
                         onCopy = { onCopyUrl(item) },
-                        onRedo = { onRedo(item) }
+                        onRedo = { onRedo(item) },
+                        onShowError = { onShowError(item) }
                     )
                 }
             }
@@ -757,7 +804,8 @@ private fun HistoryRow(
     onOpen: () -> Unit,
     onShare: () -> Unit,
     onCopy: () -> Unit,
-    onRedo: () -> Unit
+    onRedo: () -> Unit,
+    onShowError: () -> Unit = {}
 ) {
     val p = MajraTheme.palette
     val en = MajraTheme.isEnglish
@@ -767,7 +815,13 @@ private fun HistoryRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(p.surface2)
-            .clickable { if (item.status == JobStatus.DONE) onOpen() }
+            .clickable {
+                when (item.status) {
+                    JobStatus.DONE -> onOpen()
+                    JobStatus.ERROR -> onShowError()
+                    else -> Unit
+                }
+            }
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)

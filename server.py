@@ -277,7 +277,7 @@ def validate_local_request():
 # ==========================================
 # GitHub Auto-Updater System
 # ==========================================
-CURRENT_VERSION = "3.7.2"
+CURRENT_VERSION = "3.8.0"
 DEFAULT_GITHUB_REPO = "B7BE1/Majra"
 AUTO_UPDATE_DELAY = 20        # seconds after startup before the first check
 AUTO_UPDATE_INTERVAL = 30 * 60  # seconds between automatic checks

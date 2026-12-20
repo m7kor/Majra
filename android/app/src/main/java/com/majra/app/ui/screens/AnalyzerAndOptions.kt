@@ -83,6 +83,9 @@ fun AnalyzerSection(
     urlInput: String,
     analyzing: Boolean,
     error: String?,
+    clipboardSuggestion: String? = null,
+    onAcceptClipboard: (String) -> Unit = {},
+    onDismissClipboard: () -> Unit = {},
     onUrlChange: (String) -> Unit,
     onAnalyze: (String) -> Unit,
     onNoClipboardUrl: () -> Unit,
@@ -92,6 +95,7 @@ fun AnalyzerSection(
 ) {
     val p = MajraTheme.palette
     val en = MajraTheme.isEnglish
+    val haptic = LocalHapticFeedback.current
     val clipboard = LocalClipboardManager.current
 
     Column(
@@ -121,6 +125,68 @@ fun AnalyzerSection(
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium
             )
+        }
+
+        // Smart Clipboard Banner (one-tap analyze when user copies a link before opening Majra!)
+        if (!clipboardSuggestion.isNullOrBlank() && clipboardSuggestion != urlInput.trim() && !analyzing) {
+            val plat = com.majra.app.data.UrlValidator.detectPlatform(clipboardSuggestion)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(p.accentDim)
+                    .border(1.dp, p.accent.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onAcceptClipboard(clipboardSuggestion)
+                    }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ContentPaste,
+                    contentDescription = null,
+                    tint = p.accentText,
+                    modifier = Modifier.size(16.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (en) "Detected $plat link in clipboard" else "تم اكتشاف رابط $plat في الحافظة",
+                        color = p.text,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    LtrText(
+                        text = clipboardSuggestion,
+                        color = p.text2,
+                        fontSize = 10.5.sp
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(p.accent)
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = if (en) "Analyze" else "تحليل",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = if (en) "Dismiss" else "إخفاء",
+                    tint = p.text3,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clickable { onDismissClipboard() }
+                )
+            }
         }
 
         // URL input container with embedded Paste button
@@ -538,7 +604,81 @@ fun VideoOptionsCard(
             }
         }
 
-            Spacer(Modifier.height(12.dp))
+            // One-tap Quick Presets strip (Share / Best / Audio) for effortless zero-friction UX
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(
+                    text = if (en) "Quick:" else "سريع:",
+                    color = p.text3,
+                    fontSize = 11.5.sp
+                )
+                val shareQ = meta.videoQualities.firstOrNull { it.res == 720 }
+                    ?: meta.videoQualities.firstOrNull { it.res in 480..1080 }
+                    ?: meta.videoQualities.firstOrNull()
+                MajraChip(
+                    text = if (en) "Share (720p)" else "سناب / واتساب",
+                    selected = picker.mode == DownloadMode.AV &&
+                        picker.container == ContainerFormat.MP4 &&
+                        picker.codecMode == VideoCodecMode.COMPAT_H264 &&
+                        picker.selectedQuality?.id == shareQ?.id,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onPickerChange {
+                            it.copy(
+                                mode = DownloadMode.AV,
+                                selectedQuality = shareQ,
+                                container = ContainerFormat.MP4,
+                                codecMode = VideoCodecMode.COMPAT_H264,
+                                subs = SubtitleOption.NONE
+                            )
+                        }
+                    }
+                )
+                val bestQ = meta.videoQualities.maxByOrNull { it.res }
+                MajraChip(
+                    text = if (en) "Best Quality" else "أفضل جودة",
+                    selected = picker.mode == DownloadMode.AV &&
+                        picker.container == ContainerFormat.MP4 &&
+                        picker.selectedQuality?.id == bestQ?.id &&
+                        picker.selectedQuality?.id != shareQ?.id,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onPickerChange {
+                            it.copy(
+                                mode = DownloadMode.AV,
+                                selectedQuality = bestQ,
+                                container = ContainerFormat.MP4,
+                                codecMode = VideoCodecMode.COMPAT_H264,
+                                embedChapters = true
+                            )
+                        }
+                    }
+                )
+                val mp3 = AUDIO_FORMATS.firstOrNull { it.id == "mp3320" } ?: AUDIO_FORMATS.first()
+                MajraChip(
+                    text = if (en) "Audio MP3" else "صوت MP3",
+                    selected = picker.mode == DownloadMode.AUDIO_ONLY && picker.selectedAudio.id == mp3.id,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onPickerChange {
+                            it.copy(
+                                mode = DownloadMode.AUDIO_ONLY,
+                                selectedAudio = mp3,
+                                metaOn = true,
+                                thumbOn = true
+                            )
+                        }
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
 
             // Quality or Audio list
             Column(
