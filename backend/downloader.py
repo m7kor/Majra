@@ -542,12 +542,16 @@ class MajraEngine:
 
             ydl_opts = self._base_ydl_opts()
             
-            # Filename template
-            clean_name = re.sub(r'[\\/:*?"<>|]', '-', job.filename)
+            # Filename template with Parabolic-inspired MAX_PATH guard (<= 240 chars incl. extension)
+            clean_name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', '-', job.filename).strip().rstrip('. ')
             if not clean_name:
                 clean_name = '%(title).150B.%(ext)s'
             else:
                 base_name, _ = os.path.splitext(clean_name)
+                if os.name == 'nt':
+                    max_base = max(16, 240 - len(job.output_dir) - 16)
+                    if len(base_name) > max_base:
+                        base_name = base_name[:max_base].rstrip('. ')
                 clean_name = f"{base_name.replace('%', '%%')}.%(ext)s"
 
             outtmpl = os.path.join(job.output_dir, clean_name)

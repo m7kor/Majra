@@ -21,12 +21,21 @@ object UrlValidator {
     private val URL_REGEX = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
 
     fun extractFirstUrl(text: String): String? {
+        return extractAllUrls(text).firstOrNull()
+    }
+
+    /**
+     * Extracts all unique valid supported URLs from pasted/shared text (Parabolic BatchFileEntry pattern).
+     */
+    fun extractAllUrls(text: String): List<String> {
         val trimmed = text.trim()
         val direct = tryValidate(trimmed)
-        if (direct != null) return direct
+        if (direct != null) return listOf(direct)
         return URL_REGEX.findAll(trimmed)
             .map { it.value.trimEnd('.', ',', ')', ']', '،') }
-            .firstNotNullOfOrNull { tryValidate(it) }
+            .mapNotNull { tryValidate(it) }
+            .distinct()
+            .toList()
     }
 
     fun tryValidate(url: String): String? {

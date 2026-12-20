@@ -680,10 +680,22 @@ fun VideoOptionsCard(
                 checked = picker.metaOn,
                 onCheckedChange = { v -> onPickerChange { it.copy(metaOn = v) } }
             )
+            if (meta.platform == "YouTube") {
+                ToggleRow(
+                    label = if (en) "Remove sponsors & intros (SponsorBlock)" else "إزالة الإعلانات والمقدمات (SponsorBlock)",
+                    checked = picker.sponsorBlock,
+                    onCheckedChange = { v -> onPickerChange { it.copy(sponsorBlock = v) } }
+                )
+            }
+            ToggleRow(
+                label = if (en) "Split chapters into files" else "تقسيم الفصول تلقائيًا",
+                checked = picker.splitChapters,
+                onCheckedChange = { v -> onPickerChange { it.copy(splitChapters = v, trim = if (v) false else it.trim) } }
+            )
             ToggleRow(
                 label = if (en) "Trim clip" else "قص المقطع",
                 checked = picker.trim,
-                onCheckedChange = { v -> onPickerChange { it.copy(trim = v) } }
+                onCheckedChange = { v -> onPickerChange { it.copy(trim = v, splitChapters = if (v) false else it.splitChapters) } }
             )
 
             if (picker.trim) {

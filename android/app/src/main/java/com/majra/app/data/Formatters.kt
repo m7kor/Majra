@@ -66,13 +66,36 @@ object Formatters {
         }
     }
 
-    fun sanitizeName(raw: String, maxLen: Int = 70): String {
-        return raw
-            .replace(Regex("""[\\/:*?"<>|]"""), "-")
+    /**
+     * Sanitizes media filenames and enforces a safe UTF-8 byte ceiling (Parabolic EnsurePathSize pattern)
+     * so long Arabic/emoji titles never exceed Android/Linux's 255-byte filename limit.
+     */
+    fun sanitizeName(raw: String, maxLen: Int = 70, maxBytes: Int = 180): String {
+        val cleaned = raw
+            .replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "-")
             .replace(Regex("""\s+"""), " ")
             .trim()
+            .trimEnd('.', ' ')
             .take(maxLen)
             .ifEmpty { "majra_media" }
+
+        val bytes = cleaned.toByteArray(Charsets.UTF_8)
+        if (bytes.size <= maxBytes) return cleaned
+
+        val sb = StringBuilder()
+        var used = 0
+        var i = 0
+        while (i < cleaned.length) {
+            val cp = cleaned.codePointAt(i)
+            val charCount = Character.charCount(cp)
+            val piece = cleaned.substring(i, i + charCount)
+            val pieceBytes = piece.toByteArray(Charsets.UTF_8).size
+            if (used + pieceBytes > maxBytes) break
+            sb.append(piece)
+            used += pieceBytes
+            i += charCount
+        }
+        return sb.toString().trim().trimEnd('.', ' ').ifEmpty { "majra_media" }
     }
 
     fun formatHourMinute(timestampMs: Long): String {

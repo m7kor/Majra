@@ -38,6 +38,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
@@ -56,6 +58,8 @@ class MajraEngine(
     private val previewRoot = File(context.cacheDir, "majra_preview").apply { mkdirs() }
     val cookiesFile: File = File(context.filesDir, "cookies.txt")
     private val ytdlpStampFile: File = File(context.filesDir, "ytdlp_last_update.txt")
+    private val pendingQueueFile: File = File(context.filesDir, "pending_queue.json")
+    private val queueJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     @Volatile
     private var currentSettings: AppSettings = AppSettings()
@@ -93,6 +97,37 @@ class MajraEngine(
         scope.launch {
             delay(4000)
             maybeAutoUpdateYtDlp()
+        }
+        // Recover interrupted/pending downloads from last session (Parabolic RecoverableDownload pattern)
+        scope.launch {
+            delay(1500)
+            recoverPendingQueue()
+        }
+    }
+
+    private fun savePendingQueueSnapshot() {
+        runCatching {
+            val items = pendingQueue.map { it.second }
+            if (items.isEmpty()) {
+                pendingQueueFile.delete()
+            } else {
+                pendingQueueFile.writeText(queueJson.encodeToString(items), Charsets.UTF_8)
+            }
+        }
+    }
+
+    private suspend fun recoverPendingQueue() {
+        val recovered = runCatching {
+            if (!pendingQueueFile.exists()) return
+            val raw = pendingQueueFile.readText(Charsets.UTF_8)
+            if (raw.isBlank()) return
+            queueJson.decodeFromString<List<DownloadRequest>>(raw)
+        }.getOrNull() ?: return
+        runCatching { pendingQueueFile.delete() }
+        if (recovered.isEmpty()) return
+        Log.i(TAG, "Recovering ${recovered.size} pending download(s) from previous session")
+        recovered.take(20).forEach { req ->
+            runCatching { enqueueJob(req) }
         }
     }
 
@@ -782,6 +817,7 @@ class MajraEngine(
         queueMutex.withLock {
             _activeJobs.value = listOf(jobState) + _activeJobs.value
             pendingQueue.addLast(jobId to req.copy(url = validUrl, filename = safeName))
+            savePendingQueueSnapshot()
         }
 
         MajraDownloadService.start(context)
@@ -796,6 +832,7 @@ class MajraEngine(
 
         val target = queueMutex.withLock {
             pendingQueue.removeAll { it.first == jobId }
+            savePendingQueueSnapshot()
             val existing = _activeJobs.value.firstOrNull { it.id == jobId }
             _activeJobs.value = _activeJobs.value.filterNot { it.id == jobId }
             existing
@@ -823,6 +860,7 @@ class MajraEngine(
             val maxSlots = currentSettings.maxConcurrent.coerceIn(1, 6)
             while (runningIds.size < maxSlots && pendingQueue.isNotEmpty()) {
                 val (jobId, req) = pendingQueue.removeFirst()
+                savePendingQueueSnapshot()
                 if (cancelledIds.contains(jobId)) continue
                 runningIds.add(jobId)
                 updateJob(jobId) {
@@ -866,6 +904,16 @@ class MajraEngine(
                 if (currentSettings.useAria2c && !req.trim && attempt == 0) {
                     addOption("--downloader", "libaria2c.so")
                     addOption("--downloader-args", "aria2c:'-c -x 8 -s 8 -k 1M'")
+                }
+
+                // Parabolic-inspired SponsorBlock (remove sponsor/selfpromo/intro/outro on YouTube)
+                if (req.sponsorBlock && attempt == 0 && UrlValidator.detectPlatform(cleanTargetUrl) == "YouTube") {
+                    addOption("--sponsorblock-remove", "sponsor,selfpromo,intro,outro")
+                }
+
+                // Parabolic-inspired Split Chapters for podcasts/courses
+                if (req.splitChapters && !req.trim) {
+                    addOption("--split-chapters")
                 }
 
                 // Trim is performed LOCALLY via bundled ffmpeg after download so it NEVER fails
@@ -1064,6 +1112,19 @@ class MajraEngine(
 
             // Save main media file to Downloads/Majra/
             val saved = MediaStoreSaver.saveToDownloads(context, mediaFile, mediaFile.name)
+
+            // If --split-chapters produced extra chapter files, save them all to Downloads/Majra/ too!
+            if (req.splitChapters) {
+                producedFiles
+                    .filter {
+                        it.absolutePath != mediaFile.absolutePath &&
+                            it.extension.lowercase() in setOf("mp4", "mkv", "webm", "mp3", "m4a", "opus", "flac", "wav") &&
+                            it.length() > 10_000L
+                    }
+                    .forEach { chap ->
+                        runCatching { MediaStoreSaver.saveToDownloads(context, chap, chap.name) }
+                    }
+            }
 
             // Also save separate SRT subtitle files if generated
             producedFiles

@@ -77,7 +77,8 @@ val AUDIO_FORMATS = listOf(
     AudioFormatOption("m4a128", "128k", "M4A · AAC", "صوت AAC متوافق", "m4a", 128),
     AudioFormatOption("mp3320", "320k", "MP3", "توافق واسع مع كل الأجهزة", "mp3", 320),
     AudioFormatOption("mp3192", "192k", "MP3", "حجم أقل بجودة جيدة", "mp3", 192),
-    AudioFormatOption("flac", "FLAC", "FLAC", "بدون فقد · تحويل من المصدر", "flac", 850)
+    AudioFormatOption("flac", "FLAC", "FLAC", "بدون فقد · تحويل من المصدر", "flac", 850),
+    AudioFormatOption("wav", "WAV", "WAV", "صوت غير مضغوط (PCM)", "wav", 1411)
 )
 
 @Serializable
@@ -112,6 +113,8 @@ data class DownloadRequest(
     val subs: SubtitleOption = SubtitleOption.NONE,
     val thumbOn: Boolean = true,
     val metaOn: Boolean = true,
+    val sponsorBlock: Boolean = false,
+    val splitChapters: Boolean = false,
     val trim: Boolean = false,
     val fromSeconds: Double = 0.0,
     val toSeconds: Double = 0.0,

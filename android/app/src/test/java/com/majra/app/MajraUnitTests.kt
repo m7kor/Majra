@@ -130,4 +130,26 @@ class MajraUnitTests {
         )
         assertEquals("bestvideo[height<=?1080]+bestaudio/best[height<=?1080]/bestvideo+bestaudio/best", relaxed)
     }
+
+    @Test
+    fun formatters_sanitizeName_enforcesUtf8ByteLimit() {
+        val longEmoji = "🔥".repeat(80)
+        val safe = Formatters.sanitizeName(longEmoji, maxLen = 100, maxBytes = 120)
+        assertTrue(safe.toByteArray(Charsets.UTF_8).size <= 120)
+        assertTrue(safe.isNotEmpty())
+    }
+
+    @Test
+    fun urlValidator_extractAllUrls_batchSupport() {
+        val text = """
+            https://youtu.be/abc123
+            ignore https://example.com/nope
+            https://x.com/user/status/1234567890
+            https://youtu.be/abc123
+        """.trimIndent()
+        val urls = UrlValidator.extractAllUrls(text)
+        assertEquals(2, urls.size)
+        assertEquals("https://youtu.be/abc123", urls[0])
+        assertEquals("https://x.com/user/status/1234567890", urls[1])
+    }
 }

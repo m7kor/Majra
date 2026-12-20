@@ -53,6 +53,8 @@ data class PickerState(
     val subs: SubtitleOption = SubtitleOption.NONE,
     val thumbOn: Boolean = true,
     val metaOn: Boolean = true,
+    val sponsorBlock: Boolean = false,
+    val splitChapters: Boolean = false,
     val trim: Boolean = false,
     val trimFrom: String = "0:00",
     val trimTo: String = "0:00",
@@ -272,11 +274,38 @@ class MajraViewModel(application: Application) : AndroidViewModel(application) {
             _inputError.value = "يرجى إدخال رابط فيديو من يوتيوب أو تيك توك أو إنستغرام"
             return
         }
+        val allUrls = UrlValidator.extractAllUrls(trimmed)
         val validUrl = try {
-            UrlValidator.validate(trimmed)
+            if (allUrls.isNotEmpty()) allUrls.first() else UrlValidator.validate(trimmed)
         } catch (e: IllegalArgumentException) {
             _inputError.value = e.message
             return
+        }
+
+        // Batch download support (Parabolic BatchFileEntry pattern): if user pasted 2+ URLs, queue the rest!
+        if (allUrls.size > 1) {
+            val extras = allUrls.drop(1)
+            viewModelScope.launch {
+                var added = 0
+                extras.take(15).forEach { u ->
+                    runCatching {
+                        engine.enqueueJob(
+                            DownloadRequest(
+                                url = u,
+                                videoId = u.hashCode().toUInt().toString(16),
+                                title = u,
+                                channel = UrlValidator.detectPlatform(u),
+                                thumb = "",
+                                duration = 0
+                            )
+                        )
+                        added++
+                    }
+                }
+                if (added > 0) {
+                    showToast(ToastKind.INFO, "تمت إضافة $added روابط إضافية للقائمة")
+                }
+            }
         }
 
         _inputError.value = null
@@ -393,6 +422,8 @@ class MajraViewModel(application: Application) : AndroidViewModel(application) {
             subs = p.subs,
             thumbOn = p.thumbOn,
             metaOn = p.metaOn,
+            sponsorBlock = p.sponsorBlock,
+            splitChapters = p.splitChapters,
             trim = p.trim,
             fromSeconds = fromSec,
             toSeconds = toSec,
