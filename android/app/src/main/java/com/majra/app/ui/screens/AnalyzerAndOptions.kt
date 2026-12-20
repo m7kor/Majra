@@ -688,6 +688,11 @@ fun VideoOptionsCard(
                 )
             }
             ToggleRow(
+                label = if (en) "Embed chapter markers" else "تضمين علامات الفصول",
+                checked = picker.embedChapters,
+                onCheckedChange = { v -> onPickerChange { it.copy(embedChapters = v) } }
+            )
+            ToggleRow(
                 label = if (en) "Split chapters into files" else "تقسيم الفصول تلقائيًا",
                 checked = picker.splitChapters,
                 onCheckedChange = { v -> onPickerChange { it.copy(splitChapters = v, trim = if (v) false else it.trim) } }

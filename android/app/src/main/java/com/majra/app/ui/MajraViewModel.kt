@@ -55,6 +55,7 @@ data class PickerState(
     val metaOn: Boolean = true,
     val sponsorBlock: Boolean = false,
     val splitChapters: Boolean = false,
+    val embedChapters: Boolean = false,
     val trim: Boolean = false,
     val trimFrom: String = "0:00",
     val trimTo: String = "0:00",
@@ -261,7 +262,7 @@ class MajraViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun handleSharedText(text: String) {
-        val url = UrlValidator.extractFirstUrl(text) ?: return
+        val url = UrlValidator.extractFirstUrl(text, _settings.value.allowAllPlatforms) ?: return
         _urlInput.value = url
         showToast(ToastKind.INFO, "تم التقاط الرابط", "جارٍ التحليل…")
         analyze(url)
@@ -269,14 +270,16 @@ class MajraViewModel(application: Application) : AndroidViewModel(application) {
 
     fun analyze(rawUrl: String = _urlInput.value) {
         if (_analyzing.value) return
+        val allowAll = _settings.value.allowAllPlatforms
         val trimmed = rawUrl.trim()
         if (trimmed.isEmpty()) {
-            _inputError.value = "يرجى إدخال رابط فيديو من يوتيوب أو تيك توك أو إنستغرام"
+            _inputError.value = if (allowAll) "يرجى إدخال رابط فيديو أو صوت صالح"
+            else "يرجى إدخال رابط فيديو من يوتيوب أو تيك توك أو إنستغرام أو X"
             return
         }
-        val allUrls = UrlValidator.extractAllUrls(trimmed)
+        val allUrls = UrlValidator.extractAllUrls(trimmed, allowAll)
         val validUrl = try {
-            if (allUrls.isNotEmpty()) allUrls.first() else UrlValidator.validate(trimmed)
+            if (allUrls.isNotEmpty()) allUrls.first() else UrlValidator.validate(trimmed, allowAll)
         } catch (e: IllegalArgumentException) {
             _inputError.value = e.message
             return
@@ -424,6 +427,7 @@ class MajraViewModel(application: Application) : AndroidViewModel(application) {
             metaOn = p.metaOn,
             sponsorBlock = p.sponsorBlock,
             splitChapters = p.splitChapters,
+            embedChapters = p.embedChapters,
             trim = p.trim,
             fromSeconds = fromSec,
             toSeconds = toSec,

@@ -155,4 +155,21 @@ class MajraUnitTests {
         assertEquals("https://x.com/user/status/1234567890", urls[1])
         assertEquals("https://www.instagram.com/reel/abc/", urls[2])
     }
+
+    @Test
+    fun urlValidator_allowAllPlatforms_enforcesSsrfGuard() {
+        // Allowed when opt-in extended mode is ON
+        assertNotNull(UrlValidator.tryValidate("https://www.reddit.com/r/videos/comments/abc/test/", allowAll = true))
+        assertNotNull(UrlValidator.tryValidate("https://vimeo.com/123456789", allowAll = true))
+        assertNotNull(UrlValidator.tryValidate("https://www.twitch.tv/videos/123456789", allowAll = true))
+        assertEquals("Reddit", UrlValidator.detectPlatform("https://www.reddit.com/r/videos/comments/abc/"))
+        assertEquals("Vimeo", UrlValidator.detectPlatform("https://vimeo.com/123456789"))
+
+        // Still strictly blocked even when allowAll = true (SSRF guard)
+        assertNull(UrlValidator.tryValidate("https://localhost/a", allowAll = true))
+        assertNull(UrlValidator.tryValidate("https://127.0.0.1/video", allowAll = true))
+        assertNull(UrlValidator.tryValidate("https://192.168.1.1/video", allowAll = true))
+        assertNull(UrlValidator.tryValidate("https://[::1]/video", allowAll = true))
+        assertNull(UrlValidator.tryValidate("file:///etc/passwd", allowAll = true))
+    }
 }

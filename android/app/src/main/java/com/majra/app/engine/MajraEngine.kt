@@ -199,7 +199,7 @@ class MajraEngine(
      */
     suspend fun preparePreviewVideo(rawUrl: String): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            val url = UrlValidator.cleanUrl(UrlValidator.validate(rawUrl))
+            val url = UrlValidator.cleanUrl(UrlValidator.validate(rawUrl, currentSettings.allowAllPlatforms))
             if (!ensureInitialized()) {
                 throw IllegalStateException(_initError.value ?: "تعذر تهيئة المحرك")
             }
@@ -311,6 +311,12 @@ class MajraEngine(
 
         if (hasCookies()) {
             req.addOption("--cookies", cookiesFile.absolutePath)
+        }
+
+        // ArcDLP-inspired optional proxy (HTTP/HTTPS/SOCKS)
+        val proxy = currentSettings.proxyUrl.trim()
+        if (proxy.isNotEmpty() && (proxy.startsWith("http://") || proxy.startsWith("https://") || proxy.startsWith("socks"))) {
+            req.addOption("--proxy", proxy)
         }
 
         // Attempt 0 MUST match Windows Majra: use yt-dlp's own native extractor defaults
@@ -558,7 +564,7 @@ class MajraEngine(
     }
 
     suspend fun analyzeUrl(rawUrl: String): VideoMetadata = withContext(Dispatchers.IO) {
-        val validated = UrlValidator.validate(rawUrl)
+        val validated = UrlValidator.validate(rawUrl, currentSettings.allowAllPlatforms)
         val url = UrlValidator.cleanUrl(resolveRedirectIfShort(validated))
         val isTwitter = UrlValidator.detectPlatform(url) == "X (Twitter)"
         if (!ensureInitialized()) {
@@ -785,7 +791,7 @@ class MajraEngine(
     }
 
     suspend fun enqueueJob(req: DownloadRequest): DownloadJobState {
-        val validUrl = UrlValidator.validate(req.url)
+        val validUrl = UrlValidator.validate(req.url, currentSettings.allowAllPlatforms)
         if (req.trim) {
             if (!req.fromSeconds.isFinite() || !req.toSeconds.isFinite() ||
                 req.fromSeconds < 0.0 || req.toSeconds <= req.fromSeconds ||
@@ -914,6 +920,9 @@ class MajraEngine(
                 // Parabolic-inspired Split Chapters for podcasts/courses
                 if (req.splitChapters && !req.trim) {
                     addOption("--split-chapters")
+                } else if (req.embedChapters) {
+                    // ArcDLP-inspired embedded chapter markers
+                    addOption("--embed-chapters")
                 }
 
                 // Trim is performed LOCALLY via bundled ffmpeg after download so it NEVER fails

@@ -221,6 +221,67 @@ fun SettingsBottomSheet(
                         )
                     }
 
+                    // Opt-in +1700 platforms toggle (default OFF: keeps Majra focused on YT, TT, IG, X)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (en) "Other platforms (experimental)" else "باقي المنصات (تجريبي)",
+                                color = p.text,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                if (en) "Allow +1,700 yt-dlp sites (Facebook, Reddit, Twitch…)" else "تفعيل +1700 موقع من yt-dlp (فيسبوك، ريديت، تويتش…)",
+                                color = p.text3,
+                                fontSize = 11.sp
+                            )
+                        }
+                        MajraSwitch(
+                            checked = settings.allowAllPlatforms,
+                            onCheckedChange = { v -> onUpdateSettings { it.copy(allowAllPlatforms = v) } }
+                        )
+                    }
+
+                    // Optional HTTP/SOCKS proxy (ArcDLP pattern)
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            if (en) "Proxy (optional — http:// or socks5://)" else "البروكسي (اختياري — http:// أو socks5://)",
+                            color = p.text2,
+                            fontSize = 11.5.sp
+                        )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(p.bg2)
+                                    .border(1.dp, p.line, RoundedCornerShape(7.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                if (settings.proxyUrl.isEmpty()) {
+                                    Text(
+                                        "socks5://127.0.0.1:1080",
+                                        color = p.text3,
+                                        fontSize = 12.sp,
+                                        fontFamily = MajraTheme.monoFamily
+                                    )
+                                }
+                                BasicTextField(
+                                    value = settings.proxyUrl,
+                                    onValueChange = { v -> onUpdateSettings { it.copy(proxyUrl = v) } },
+                                    singleLine = true,
+                                    textStyle = TextStyle(color = p.text, fontSize = 12.sp, fontFamily = MajraTheme.monoFamily),
+                                    cursorBrush = SolidColor(p.accent),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

@@ -115,6 +115,7 @@ data class DownloadRequest(
     val metaOn: Boolean = true,
     val sponsorBlock: Boolean = false,
     val splitChapters: Boolean = false,
+    val embedChapters: Boolean = false,
     val trim: Boolean = false,
     val fromSeconds: Double = 0.0,
     val toSeconds: Double = 0.0,
@@ -173,7 +174,9 @@ data class AppSettings(
     val systemNotifications: Boolean = true,
     val githubRepo: String = "B7BE1/Majra",
     val autoCheckUpdate: Boolean = true,
-    val useAria2c: Boolean = false
+    val useAria2c: Boolean = false,
+    val allowAllPlatforms: Boolean = false,
+    val proxyUrl: String = ""
 )
 
 enum class ToastKind { OK, WARN, ERR, INFO }
