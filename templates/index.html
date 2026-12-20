@@ -739,7 +739,7 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;bac
 
           <button class="paste-btn" id="btnPaste"><svg class="ic s"><use href="#i-paste"/></svg>لصق</button>
 
-          <input id="urlInput" type="text" spellcheck="false" placeholder="رابط YouTube / TikTok / Instagram" autocomplete="off">
+          <input id="urlInput" type="text" spellcheck="false" placeholder="رابط YouTube / TikTok / Instagram / X" autocomplete="off">
 
           <button class="analyze" id="btnAnalyze"><svg class="ic s"><use href="#i-search"/></svg>تحليل</button>
 
@@ -1359,7 +1359,7 @@ async function loadServerSettings(){
  }catch(e){toast('err','الإعدادات',e.message)}
 }
 function parseMediaUrl(text){
- try{const u=new URL(text.trim());return /^https?:$/.test(u.protocol)&&['youtube.com','youtu.be','tiktok.com','instagram.com'].some(d=>u.hostname===d||u.hostname.endsWith('.'+d));}catch{return false}
+ try{const u=new URL(text.trim());return /^https?:$/.test(u.protocol)&&['youtube.com','youtu.be','tiktok.com','instagram.com','twitter.com','x.com','fxtwitter.com','vxtwitter.com','t.co'].some(d=>u.hostname===d||u.hostname.endsWith('.'+d));}catch{return false}
 }
 
 function applySettingsUI(){

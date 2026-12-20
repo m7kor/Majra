@@ -122,10 +122,84 @@ class MajraEngine:
         url = url.strip()
         parts = urlsplit(url)
         host = (parts.hostname or '').lower()
-        domains = ('youtube.com', 'youtu.be', 'tiktok.com', 'instagram.com')
+        domains = ('youtube.com', 'youtu.be', 'tiktok.com', 'instagram.com', 'twitter.com', 'x.com', 'fxtwitter.com', 'vxtwitter.com', 't.co')
         if parts.scheme not in ('http', 'https') or parts.username or parts.password or parts.port not in (None, 80, 443) or not any(host == d or host.endswith('.' + d) for d in domains):
-            raise ValueError('أدخل رابط يوتيوب أو تيك توك أو إنستغرام صالحًا')
+            raise ValueError('أدخل رابط يوتيوب أو تيك توك أو إنستغرام أو X (تويتر) صالحًا')
         return url
+
+    @staticmethod
+    def _is_twitter_url(url: str) -> bool:
+        host = (urlsplit(url).hostname or '').lower()
+        return host == 'x.com' or host.endswith('.x.com') or 'twitter.com' in host or host == 't.co'
+
+    @staticmethod
+    def _clean_twitter_url(url: str) -> str:
+        parts = urlsplit(url)
+        host = (parts.hostname or '').lower()
+        if host == 't.co':
+            try:
+                import urllib.request
+                req = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'Majra-App/2.5'})
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    url = resp.geturl() or url
+                    parts = urlsplit(url)
+                    host = (parts.hostname or '').lower()
+            except Exception:
+                pass
+        if host == 'x.com' or host.endswith('.x.com') or 'twitter.com' in host:
+            return f"https://x.com{parts.path}"
+        return url
+
+    @staticmethod
+    def _fetch_fxtwitter(url: str):
+        import urllib.request
+        m = re.search(r'/status/(\d+)', url)
+        if not m:
+            return None
+        status_id = m.group(1)
+        try:
+            req = urllib.request.Request(
+                f'https://api.fxtwitter.com/status/{status_id}',
+                headers={'User-Agent': 'Majra-App/2.5', 'Accept': 'application/json'}
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.loads(resp.read().decode('utf-8'))
+            tweet = data.get('tweet') or {}
+            videos = (tweet.get('media') or {}).get('videos') or []
+            if not videos:
+                return None
+            vid = videos[0]
+            mp4_url = vid.get('url') or ''
+            if not mp4_url.startswith('http'):
+                return None
+            author = tweet.get('author') or {}
+            channel = author.get('name') or author.get('screen_name') or 'X'
+            text = re.sub(r'https?://\S+', '', tweet.get('text') or '').strip()
+            title = (text or f'X Video {status_id}')[:120]
+            h = max(int(vid.get('height') or 720), 360)
+            dur = int(round(float(vid.get('duration') or 0)))
+            meta = {
+                'id': status_id,
+                'url': f'https://x.com/i/status/{status_id}',
+                'platform': 'X (Twitter)',
+                'kind': 'video',
+                'title': title,
+                'channel': channel,
+                'duration': dur,
+                'views': int(tweet.get('views') or 0),
+                'age': 'حديثًا',
+                'thumb': vid.get('thumbnail_url') or '',
+                'real': True,
+                'video_qualities': [{
+                    'id': f'{h}p30', 'res': h, 'label': f'{h}p',
+                    'name': 'Full HD' if h >= 1080 else ('HD' if h >= 720 else 'SD'),
+                    'fps': 30, 'codec': 'H.264', 'mbps': 3.5,
+                    'hdr': False, 'best': False, 'compat': True
+                }]
+            }
+            return meta, mp4_url
+        except Exception:
+            return None
 
     def _save_state(self):
         with self._lock:
@@ -218,24 +292,41 @@ class MajraEngine:
 
     def analyze_url(self, url: str) -> Dict[str, Any]:
         """
-        Extracts video metadata and real available qualities from YouTube.
+        Extracts video metadata and real available qualities from YouTube, TikTok, Instagram, and X (Twitter).
         """
         url = self.validate_url(url)
+        is_twitter = self._is_twitter_url(url)
+        if is_twitter:
+            url = self._clean_twitter_url(url)
         ydl_opts = self._base_ydl_opts()
         ydl_opts.update({
             'skip_download': True,
         })
 
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=False)
-            if not info:
-                raise ValueError("لم نتمكن من جلب معلومات هذا الرابط")
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+        except Exception:
+            if is_twitter:
+                fx = self._fetch_fxtwitter(url)
+                if fx:
+                    return fx[0]
+            raise
 
+        if not info:
+            if is_twitter:
+                fx = self._fetch_fxtwitter(url)
+                if fx:
+                    return fx[0]
+            raise ValueError("لم نتمكن من جلب معلومات هذا الرابط")
+
+        with yt_dlp.YoutubeDL(ydl_opts) as _unused:
             if 'entries' in info:
                 raise ValueError('هذا الرابط يحتوي عدة عناصر. استخدم رابط فيديو أو ريل واحد؛ الألبومات وقوائم التشغيل غير مدعومة حاليًا.')
             if info.get('is_live'):
                 raise ValueError('البث المباشر غير مدعوم؛ انتظر انتهاء البث.')
-            platform = 'TikTok' if 'tiktok' in urlsplit(url).netloc.lower() else ('Instagram' if 'instagram' in urlsplit(url).netloc.lower() else 'YouTube')
+            netloc = urlsplit(url).netloc.lower()
+            platform = 'TikTok' if 'tiktok' in netloc else ('Instagram' if 'instagram' in netloc else ('X (Twitter)' if self._is_twitter_url(url) else 'YouTube'))
 
             video_id = info.get('id', '')
             title = info.get('title', 'Unknown Title')

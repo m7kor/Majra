@@ -17,7 +17,7 @@ class EngineTests(unittest.TestCase):
         self.engine.default_output_dir = self.tmp.name
 
     def test_platform_urls(self):
-        for url in ['https://youtu.be/abc', 'https://vm.tiktok.com/abc/', 'https://www.instagram.com/reel/abc/']:
+        for url in ['https://youtu.be/abc', 'https://vm.tiktok.com/abc/', 'https://www.instagram.com/reel/abc/', 'https://x.com/user/status/123', 'https://twitter.com/user/status/123?s=20']:
             self.assertEqual(self.engine.validate_url(url), url)
         for url in ['file:///etc/passwd', 'https://youtube.com.evil.test/a', 'https://localhost/a', 'https://user@youtube.com/a']:
             with self.assertRaises(ValueError):
