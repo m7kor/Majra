@@ -123,6 +123,11 @@ class MajraUnitTests {
         val avMkv = com.majra.app.engine.MajraEngine.buildFormatSelector(
             com.majra.app.data.DownloadMode.AV, "mkv", 2160
         )
-        assertEquals("bestvideo[height<=?2160]+bestaudio/best[height<=?2160]", avMkv)
+        assertEquals("bestvideo[height<=?2160]+bestaudio/best[height<=?2160]/best", avMkv)
+
+        val relaxed = com.majra.app.engine.MajraEngine.buildFormatSelector(
+            com.majra.app.data.DownloadMode.AV, "mp4", 1080, relaxed = true
+        )
+        assertEquals("bestvideo[height<=?1080]+bestaudio/best[height<=?1080]/bestvideo+bestaudio/best", relaxed)
     }
 }

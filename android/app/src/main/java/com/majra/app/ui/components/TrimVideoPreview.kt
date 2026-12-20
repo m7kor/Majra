@@ -71,6 +71,7 @@ fun TrimVideoPreview(
     modifier: Modifier = Modifier
 ) {
     val p = MajraTheme.palette
+    val en = MajraTheme.isEnglish
     val context = LocalContext.current
 
     val fromMs = (fromSec.coerceAtLeast(0.0) * 1000).toLong()
@@ -98,7 +99,7 @@ fun TrimVideoPreview(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(9.dp))
-                        .background(Color(0xDA0F0E0D))
+                        .background(Color(0xE0111114))
                         .border(1.dp, p.line2, RoundedCornerShape(9.dp))
                         .clickable(enabled = !loading) { onRetry() }
                         .padding(horizontal = 14.dp, vertical = 9.dp)
@@ -114,7 +115,7 @@ fun TrimVideoPreview(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "جارٍ تحضير المعاينة الخفيفة…",
+                                text = if (en) "Preparing preview…" else "جارٍ تحضير المعاينة الخفيفة…",
                                 color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
@@ -132,7 +133,7 @@ fun TrimVideoPreview(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "تعذرت المعاينة — اضغط لإعادة المحاولة",
+                                text = if (en) "Preview failed — tap to retry" else "تعذرت المعاينة — اضغط لإعادة المحاولة",
                                 color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
@@ -150,7 +151,7 @@ fun TrimVideoPreview(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "اضغط لتحضير المعاينة المباشرة",
+                                text = if (en) "Tap to load live preview" else "اضغط لتحضير المعاينة المباشرة",
                                 color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
@@ -183,7 +184,7 @@ fun TrimVideoPreview(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "تعذر تشغيل المعاينة — اضغط لإعادة المحاولة",
+                    text = if (en) "Playback failed — tap to retry" else "تعذر تشغيل المعاينة — اضغط لإعادة المحاولة",
                     color = p.text,
                     fontSize = 12.sp
                 )
@@ -296,7 +297,7 @@ fun TrimVideoPreview(
                     .align(Alignment.Center)
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(Color(0xB80F0E0D))
+                    .background(Color(0xC8111114))
                     .border(1.5.dp, Color.White.copy(alpha = 0.78f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {

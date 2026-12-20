@@ -285,8 +285,11 @@ fun AnalyzerSection(
                         lineHeight = 18.sp
                     )
                 }
-                if (needsAuth || needsUpdate) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (needsAuth || needsUpdate || error.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         if (needsAuth) {
                             MajraChip(
                                 text = if (en) "Sign in & save cookies" else "تسجيل الدخول وحفظ الكوكيز",
@@ -301,6 +304,13 @@ fun AnalyzerSection(
                                 onClick = onUpdateYtDlp
                             )
                         }
+                        MajraChip(
+                            text = if (en) "Copy error" else "نسخ الخطأ",
+                            selected = false,
+                            onClick = {
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(error))
+                            }
+                        )
                     }
                 }
             }
@@ -324,178 +334,209 @@ fun VideoOptionsCard(
     modifier: Modifier = Modifier
 ) {
     val p = MajraTheme.palette
+    val en = MajraTheme.isEnglish
     val haptic = LocalHapticFeedback.current
     val dur = effectiveDuration ?: meta.duration.toDouble()
     var subsMenuExpanded by remember { mutableStateOf(false) }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        SectionHeader(number = "02", title = "الجودة والصيغة")
+    val estTotalBytes = if (effectiveDuration == null) {
+        0L
+    } else if (picker.mode == DownloadMode.AUDIO_ONLY) {
+        Formatters.estimateAudioBytes(picker.selectedAudio, dur)
+    } else {
+        val vBytes = Formatters.estimateVideoBytes(picker.selectedQuality, dur)
+        vBytes + if (picker.mode == DownloadMode.AV) Formatters.estimateAudioBytes(AUDIO_FORMATS[1], dur) else 0L
+    }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(p.surface)
-                .border(1.dp, p.line, RoundedCornerShape(14.dp))
-                .padding(16.dp)
-        ) {
-            // Thumbnail + info + close
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(p.bg2)
-                            .border(1.dp, p.line, RoundedCornerShape(10.dp))
-                    ) {
-                        AsyncImage(
-                            model = meta.thumb,
-                            contentDescription = meta.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(8.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(Color(0xD10A0807))
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                        ) {
-                            LtrText(
-                                text = Formatters.fmtDur(meta.duration),
-                                color = Color.White,
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(
-                            text = meta.title,
-                            color = p.text,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${meta.channel} · ${Formatters.fmtViews(meta.views)} مشاهدة · ${meta.age}",
-                            color = p.text2,
-                            fontSize = 12.5.sp
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            LtrText(text = "${meta.platform} · ID ${meta.id}", color = p.text3, fontSize = 11.sp)
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(p.ok))
-                                Text(text = "تم جلب العنوان الفعلي", color = p.ok, fontSize = 11.sp)
-                            }
-                        }
-                    }
-                }
-
-                MajraIconButton(
-                    icon = Icons.Rounded.Close,
-                    contentDescription = "إغلاق",
-                    onClick = onClose,
-                    size = 32.dp,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            // Filename input
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(text = "اسم الملف", color = p.text3, fontSize = 12.sp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(p.surface)
+            .border(1.dp, p.line, RoundedCornerShape(16.dp))
+            .padding(16.dp)
+    ) {
+        // Thumbnail + platform badge + duration badge + close
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(9.dp))
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(p.bg2)
-                        .border(1.dp, p.line, RoundedCornerShape(9.dp))
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                        .border(1.dp, p.line, RoundedCornerShape(12.dp))
                 ) {
-                    BasicTextField(
-                        value = picker.fileName,
-                        onValueChange = { v -> onPickerChange { it.copy(fileName = v, nameTouched = true) } },
-                        singleLine = true,
-                        textStyle = TextStyle(color = p.text, fontSize = 13.sp),
-                        cursorBrush = SolidColor(p.accent),
-                        modifier = Modifier.fillMaxWidth()
+                    AsyncImage(
+                        model = meta.thumb,
+                        contentDescription = meta.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    )
+                    // Crimson platform badge (matches majra_mobile_app.html)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(p.accent)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        LtrText(
+                            text = meta.platform,
+                            color = Color.White,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    // Duration badge
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xE00B0B0D))
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                    ) {
+                        LtrText(
+                            text = Formatters.fmtDur(meta.duration),
+                            color = Color.White,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = meta.title,
+                        color = p.text,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = buildString {
+                            append(meta.channel)
+                            if (meta.views > 0) {
+                                append(" · ")
+                                append(Formatters.fmtViews(meta.views))
+                                append(if (en) " views" else " مشاهدة")
+                            }
+                            if (meta.age.isNotBlank()) {
+                                append(" · ")
+                                append(meta.age)
+                            }
+                        },
+                        color = p.text2,
+                        fontSize = 12.sp
                     )
                 }
-                MajraIconButton(
-                    icon = Icons.Rounded.Refresh,
-                    contentDescription = "استعادة الاسم التلقائي",
-                    onClick = onResetName,
-                    size = 34.dp
+            }
+
+            MajraIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = if (en) "Close" else "إغلاق",
+                onClick = onClose,
+                size = 30.dp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // Filename input
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = if (en) "File" else "اسم الملف",
+                color = p.text2,
+                fontSize = 12.sp
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(p.bg2)
+                    .border(1.dp, p.line, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
+            ) {
+                BasicTextField(
+                    value = picker.fileName,
+                    onValueChange = { v -> onPickerChange { it.copy(fileName = v, nameTouched = true) } },
+                    singleLine = true,
+                    textStyle = TextStyle(color = p.text, fontSize = 12.5.sp),
+                    cursorBrush = SolidColor(p.accent),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
+            MajraIconButton(
+                icon = Icons.Rounded.Refresh,
+                contentDescription = if (en) "Reset filename" else "استعادة الاسم التلقائي",
+                onClick = onResetName,
+                size = 34.dp
+            )
+        }
 
-            Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
 
-            // Segmented mode selector
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(p.bg2)
-                    .border(1.dp, p.line, RoundedCornerShape(11.dp))
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                DownloadMode.entries.forEach { mode ->
-                    val active = picker.mode == mode
-                    val icon = when (mode) {
-                        DownloadMode.AV -> Icons.Rounded.Layers
-                        DownloadMode.VIDEO_ONLY -> Icons.Rounded.Videocam
-                        DownloadMode.AUDIO_ONLY -> Icons.Rounded.MusicNote
-                    }
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (active) p.text else Color.Transparent)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onPickerChange { it.copy(mode = mode) }
-                            }
-                            .padding(vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = if (active) p.bg else p.text2,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = mode.labelAr,
-                            color = if (active) p.bg else p.text2,
-                            fontSize = 12.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1
-                        )
-                    }
+        // Studio Crimson Segmented mode selector
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(p.surface2)
+                .border(1.dp, p.line, RoundedCornerShape(10.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            DownloadMode.entries.forEach { mode ->
+                val active = picker.mode == mode
+                val icon = when (mode) {
+                    DownloadMode.AV -> Icons.Rounded.Layers
+                    DownloadMode.VIDEO_ONLY -> Icons.Rounded.Videocam
+                    DownloadMode.AUDIO_ONLY -> Icons.Rounded.MusicNote
+                }
+                val label = when (mode) {
+                    DownloadMode.AV -> if (en) "Video + Audio" else "فيديو + صوت"
+                    DownloadMode.VIDEO_ONLY -> if (en) "Video" else "فيديو فقط"
+                    DownloadMode.AUDIO_ONLY -> if (en) "Audio" else "صوت فقط"
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(if (active) p.accent else Color.Transparent)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onPickerChange { it.copy(mode = mode) }
+                        }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (active) Color.White else p.text2,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = label,
+                        color = if (active) Color.White else p.text2,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
                 }
             }
+        }
 
             Spacer(Modifier.height(12.dp))
 
@@ -561,7 +602,7 @@ fun VideoOptionsCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(text = "الحاوية:", color = p.text3, fontSize = 12.5.sp)
+                    Text(text = if (en) "Container:" else "الحاوية:", color = p.text3, fontSize = 12.5.sp)
                     ContainerFormat.entries.forEach { c ->
                         MajraChip(
                             text = c.label,
@@ -579,7 +620,7 @@ fun VideoOptionsCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(text = "الترميز:", color = p.text3, fontSize = 12.5.sp)
+                        Text(text = if (en) "Codec:" else "الترميز:", color = p.text3, fontSize = 12.5.sp)
                         VideoCodecMode.entries.forEach { m ->
                             MajraChip(
                                 text = m.labelAr,
@@ -603,7 +644,7 @@ fun VideoOptionsCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(text = "الترجمة", color = p.text2, fontSize = 13.5.sp)
+                    Text(text = if (en) "Subtitles" else "الترجمة", color = p.text2, fontSize = 13.5.sp)
                     Box {
                         MajraChip(
                             text = picker.subs.labelAr,
@@ -630,17 +671,17 @@ fun VideoOptionsCard(
             }
 
             ToggleRow(
-                label = "حفظ الصورة المصغّرة",
+                label = if (en) "Save thumbnail" else "حفظ الصورة المصغّرة",
                 checked = picker.thumbOn,
                 onCheckedChange = { v -> onPickerChange { it.copy(thumbOn = v) } }
             )
             ToggleRow(
-                label = "كتابة بيانات الملف (الميتاداتا)",
+                label = if (en) "Embed metadata" else "كتابة بيانات الملف (الميتاداتا)",
                 checked = picker.metaOn,
                 onCheckedChange = { v -> onPickerChange { it.copy(metaOn = v) } }
             )
             ToggleRow(
-                label = "قص المقطع",
+                label = if (en) "Trim clip" else "قص المقطع",
                 checked = picker.trim,
                 onCheckedChange = { v -> onPickerChange { it.copy(trim = v) } }
             )
@@ -696,13 +737,13 @@ fun VideoOptionsCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("من", color = p.text2, fontSize = 12.5.sp)
+                        Text(if (en) "From" else "من", color = p.text2, fontSize = 12.5.sp)
                         TrimField(
                             value = picker.trimFrom,
                             onValueChange = { v -> onPickerChange { it.copy(trimFrom = v) } },
                             modifier = Modifier.width(86.dp)
                         )
-                        Text("إلى", color = p.text2, fontSize = 12.5.sp)
+                        Text(if (en) "To" else "إلى", color = p.text2, fontSize = 12.5.sp)
                         TrimField(
                             value = picker.trimTo,
                             onValueChange = { v -> onPickerChange { it.copy(trimTo = v) } },
@@ -726,7 +767,7 @@ fun VideoOptionsCard(
             // Summary line
             if (effectiveDuration == null) {
                 Text(
-                    text = "أوقات القص غير صالحة — لا يمكن الحساب",
+                    text = if (en) "Invalid trim range — cannot estimate" else "أوقات القص غير صالحة — لا يمكن الحساب",
                     color = p.accent,
                     fontSize = 12.5.sp
                 )
@@ -749,13 +790,13 @@ fun VideoOptionsCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(11.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(if (effectiveDuration != null) p.accent else p.accent.copy(alpha = 0.4f))
                     .clickable(enabled = effectiveDuration != null) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onEnqueue()
                     }
-                    .padding(vertical = 14.dp),
+                    .padding(vertical = 13.5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -767,15 +808,19 @@ fun VideoOptionsCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "أضف إلى قائمة التحميل",
+                    text = if (estTotalBytes > 0L) {
+                        if (en) "Download Clip (${Formatters.fmtBytes(estTotalBytes)})"
+                        else "بدء التحميل (${Formatters.fmtBytes(estTotalBytes)})"
+                    } else {
+                        if (en) "Add to Queue" else "أضف إلى قائمة التحميل"
+                    },
                     color = Color.White,
-                    fontSize = 15.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
         }
     }
-}
 
 @Composable
 private fun OptionRow(

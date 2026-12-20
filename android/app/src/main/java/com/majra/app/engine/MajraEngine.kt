@@ -195,7 +195,17 @@ class MajraEngine(
                     if (!shouldRetryWithFallback(e.message.orEmpty(), attempt)) throw e
                 }
             }
-            if (lastErr != null) throw lastErr
+            if (lastErr != null) {
+                if (UrlValidator.detectPlatform(url) == "X (Twitter)") {
+                    val fx = fetchFxTwitterMedia(url)
+                    if (fx != null) {
+                        val dest = File(previewRoot, "prev_${key}.mp4")
+                        downloadDirectHttpFile(fx.directMp4Url, dest, "preview-$key")
+                        return@runCatching dest
+                    }
+                }
+                throw lastErr
+            }
 
             val outFile = previewRoot.listFiles()
                 ?.filter { it.isFile && it.length() > 10_000L }
@@ -279,15 +289,22 @@ class MajraEngine(
         when (platform) {
             "YouTube" -> {
                 val clientArg = when (attempt) {
-                    1 -> "youtube:player_client=android_vr,tv,web"
-                    else -> "youtube:player_client=ios,android,web"
+                    1 -> "youtube:player_client=ios,android,web"
+                    2 -> "youtube:player_client=mweb,tv_embedded,android_vr"
+                    else -> "youtube:player_client=tv,web_embedded,ios"
                 }
                 req.addOption("--extractor-args", clientArg)
             }
             "Instagram" -> {
                 req.addOption(
                     "--user-agent",
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
+                )
+            }
+            "TikTok" -> {
+                req.addOption(
+                    "--user-agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
                 )
             }
             "X (Twitter)" -> {
@@ -304,6 +321,8 @@ class MajraEngine(
         if (attempt >= 2) return false
         val low = errorMsg.lowercase()
         return low.contains("403") ||
+            low.contains("404") ||
+            low.contains("429") ||
             low.contains("forbidden") ||
             low.contains("sign in") ||
             low.contains("login") ||
@@ -314,12 +333,19 @@ class MajraEngine(
             low.contains("signature") ||
             low.contains("player") ||
             low.contains("unable to extract") ||
-            low.contains("requested format is not available") ||
+            low.contains("requested format") ||
+            low.contains("format is not available") ||
             low.contains("guest token") ||
             low.contains("querying api") ||
             low.contains("twitter") ||
             low.contains("nsfw") ||
-            low.contains("no video could be found")
+            low.contains("no video could be found") ||
+            low.contains("aria2") ||
+            low.contains("ffmpeg") ||
+            low.contains("timed out") ||
+            low.contains("connection reset") ||
+            low.contains("http error") ||
+            low.contains("ssl")
     }
 
     private fun resolveRedirectIfShort(url: String): String {
@@ -399,6 +425,7 @@ class MajraEngine(
                 )
 
                 val variants = video.optJSONArray("variants")
+                var bestMp4Url = mp4Url
                 if (variants != null && variants.length() > 0) {
                     val parsed = mutableListOf<Pair<Int, String>>()
                     for (i in 0 until variants.length()) {
@@ -412,6 +439,7 @@ class MajraEngine(
                     }
                     if (parsed.isNotEmpty()) {
                         parsed.sortByDescending { it.first }
+                        bestMp4Url = parsed.first().second
                     }
                 }
 
@@ -427,9 +455,9 @@ class MajraEngine(
                         age = "حديثًا",
                         thumb = thumb,
                         videoQualities = qualities,
-                        previewStreamUrl = mp4Url
+                        previewStreamUrl = bestMp4Url
                     ),
-                    directMp4Url = mp4Url
+                    directMp4Url = bestMp4Url
                 )
             } finally {
                 conn.disconnect()
@@ -840,13 +868,9 @@ class MajraEngine(
                     addOption("--downloader-args", "aria2c:'-c -x 8 -s 8 -k 1M'")
                 }
 
-                // Exact trim section if requested
-                if (req.trim) {
-                    val startStr = Formatters.fmtDur(req.fromSeconds)
-                    val endStr = Formatters.fmtDur(req.toSeconds)
-                    addOption("--download-sections", "*$startStr-$endStr")
-                    addOption("--force-keyframes-at-cuts")
-                }
+                // Trim is performed LOCALLY via bundled ffmpeg after download so it NEVER fails
+                // with yt-dlp --download-sections network/403/aria2c errors and works on X/IG/TT/YT.
+                // (No --download-sections passed here intentionally.)
 
                 when (req.mode) {
                     DownloadMode.AUDIO_ONLY -> {
@@ -869,15 +893,15 @@ class MajraEngine(
                     DownloadMode.VIDEO_ONLY -> {
                         val res = req.quality?.res ?: 0
                         val compatMp4 = req.container.id == "mp4" && req.codecMode == VideoCodecMode.COMPAT_H264
-                        addOption("-f", buildFormatSelector(req.mode, req.container.id, res))
-                        if (compatMp4) {
+                        addOption("-f", buildFormatSelector(req.mode, req.container.id, res, relaxed = attempt > 0))
+                        if (compatMp4 && attempt == 0) {
                             addOption("-S", "vcodec:h264,ext:mp4")
                         }
                         addOption("--postprocessor-args", "ffmpeg:-an")
                         if (req.container.id == "webm") {
                             addOption("--recode-video", "webm")
                         } else {
-                            addOption("--remux-video", req.container.id)
+                            addOption("--merge-output-format", req.container.id)
                         }
                         if (req.metaOn) addOption("--embed-metadata")
                         // Skip attached_pic thumbnail inside compat MP4 so Snapchat/TikTok/Instagram decode it cleanly.
@@ -891,16 +915,14 @@ class MajraEngine(
                     DownloadMode.AV -> {
                         val res = req.quality?.res ?: 0
                         val compatMp4 = req.container.id == "mp4" && req.codecMode == VideoCodecMode.COMPAT_H264
-                        addOption("-f", buildFormatSelector(req.mode, req.container.id, res))
-                        if (compatMp4) {
+                        addOption("-f", buildFormatSelector(req.mode, req.container.id, res, relaxed = attempt > 0))
+                        if (compatMp4 && attempt == 0) {
                             addOption("-S", "vcodec:h264,acodec:aac,ext:mp4:m4a")
                         }
                         val mergeFmt = if (req.container.id == "webm") "mkv" else req.container.id
                         addOption("--merge-output-format", mergeFmt)
                         if (req.container.id == "webm") {
                             addOption("--recode-video", "webm")
-                        } else {
-                            addOption("--remux-video", req.container.id)
                         }
                         if (req.metaOn) addOption("--embed-metadata")
                         // Skip attached_pic thumbnail inside compat MP4 so Snapchat/TikTok/Instagram decode it cleanly.
@@ -1018,9 +1040,21 @@ class MajraEngine(
                 ?: producedFiles.maxByOrNull { it.length() }
                 ?: throw IllegalStateException("لم يتم العثور على الملف النهائي بعد التنزيل")
 
-            // If user selected MP4 + COMPAT_H264, ensure the file is strictly H.264/yuv420p + AAC
-            // with NO attached_pic stream. Already-H.264 files are untouched (0% quality loss).
-            if (req.mode != DownloadMode.AUDIO_ONLY &&
+            // Frame-accurate LOCAL trim via bundled ffmpeg (works for ALL platforms including X fallback!)
+            if (req.trim) {
+                trimMediaFileLocally(
+                    mediaFile = mediaFile,
+                    fromSeconds = req.fromSeconds,
+                    toSeconds = req.toSeconds,
+                    jobId = jobId,
+                    mode = req.mode
+                )
+            }
+
+            // If user selected MP4 + COMPAT_H264 (and didn't already re-encode during trim), ensure the file
+            // is strictly H.264/yuv420p + AAC with NO attached_pic stream. Already-H.264 files are untouched.
+            if (!req.trim &&
+                req.mode != DownloadMode.AUDIO_ONLY &&
                 req.container.id == "mp4" &&
                 req.codecMode == VideoCodecMode.COMPAT_H264 &&
                 mediaFile.extension.equals("mp4", ignoreCase = true)
@@ -1153,7 +1187,10 @@ class MajraEngine(
                 )
             )
             val lines = probeOut.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-            val videoStreams = lines.filter { it.endsWith(",video") || it.startsWith("video,") || it.contains("video") }
+            val videoStreams = lines.filter { l ->
+                val cols = l.split(',')
+                cols.any { it.equals("video", ignoreCase = true) }
+            }
             val hasH264Yuv420 = videoStreams.any { l ->
                 val low = l.lowercase()
                 (low.contains("h264") || low.contains("avc")) && low.contains("yuv420p")
@@ -1189,9 +1226,125 @@ class MajraEngine(
             )
             val (code, _) = runTool(args)
             if (code == 0 && tempOut.exists() && tempOut.length() > 10_000L) {
-                tempOut.copyTo(mp4File, overwrite = true)
+                val moved = mp4File.delete() && tempOut.renameTo(mp4File)
+                if (!moved) tempOut.copyTo(mp4File, overwrite = true)
             }
             runCatching { tempOut.delete() }
+        }
+    }
+
+    /**
+     * Frame-accurate LOCAL trimming via bundled ffmpeg.
+     * Runs entirely on the downloaded file so it never hits yt-dlp --download-sections 403/TLS failures
+     * and works identically across YouTube, TikTok, Instagram, and X (Twitter).
+     */
+    private fun trimMediaFileLocally(
+        mediaFile: File,
+        fromSeconds: Double,
+        toSeconds: Double,
+        jobId: String,
+        mode: DownloadMode
+    ) {
+        val startSec = fromSeconds.coerceAtLeast(0.0)
+        val durationSec = (toSeconds - startSec).coerceAtLeast(0.5)
+
+        val nativeLibDir = context.applicationInfo.nativeLibraryDir
+        val unpackedDir = File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr")
+        val ffmpegBin = listOf(
+            File(nativeLibDir, "libffmpeg.so"),
+            File(unpackedDir, "bin/ffmpeg")
+        ).firstOrNull { it.exists() }
+            ?: throw IllegalStateException("تعذر العثور على أداة FFmpeg للقص")
+
+        val ldPaths = buildList {
+            val unpackedLib = File(unpackedDir, "lib")
+            if (unpackedLib.exists()) add(unpackedLib.absolutePath)
+            add(nativeLibDir)
+        }.joinToString(":")
+
+        updateJob(jobId) {
+            it.copy(status = JobStatus.MERGING, stageText = "قص المقطع بدقة عالية (FFmpeg)…")
+        }
+
+        val startStr = String.format(java.util.Locale.US, "%.3f", startSec)
+        val durStr = String.format(java.util.Locale.US, "%.3f", durationSec)
+        val ext = mediaFile.extension.ifEmpty { "mp4" }
+        val tempOut = File(mediaFile.parentFile, "${mediaFile.nameWithoutExtension}.trimmed.$ext")
+
+        val args = mutableListOf(
+            ffmpegBin.absolutePath, "-y",
+            "-ss", startStr,
+            "-i", mediaFile.absolutePath,
+            "-t", durStr
+        )
+        when (mode) {
+            DownloadMode.AUDIO_ONLY -> {
+                args.addAll(listOf("-vn", "-c:a", "copy"))
+            }
+            DownloadMode.VIDEO_ONLY -> {
+                args.addAll(
+                    listOf(
+                        "-map", "0:v:0",
+                        "-an",
+                        "-c:v", "libx264",
+                        "-crf", "18",
+                        "-preset", "veryfast",
+                        "-pix_fmt", "yuv420p",
+                        "-movflags", "+faststart"
+                    )
+                )
+            }
+            DownloadMode.AV -> {
+                args.addAll(
+                    listOf(
+                        "-map", "0:v:0",
+                        "-map", "0:a:0?",
+                        "-c:v", "libx264",
+                        "-crf", "18",
+                        "-preset", "veryfast",
+                        "-pix_fmt", "yuv420p",
+                        "-c:a", "aac",
+                        "-b:a", "256k",
+                        "-movflags", "+faststart"
+                    )
+                )
+            }
+        }
+        args.add(tempOut.absolutePath)
+
+        fun execFfmpeg(cmd: List<String>): Pair<Int, String> {
+            val pb = ProcessBuilder(cmd).redirectErrorStream(true)
+            pb.environment()["LD_LIBRARY_PATH"] = ldPaths
+            val proc = pb.start()
+            val out = proc.inputStream.bufferedReader().use { it.readText() }
+            return proc.waitFor() to out
+        }
+
+        var (code, out) = execFfmpeg(args)
+        // If audio stream-copy failed (e.g. container mismatch), fall back to clean re-encode
+        if ((code != 0 || !tempOut.exists() || tempOut.length() < 1_000L) && mode == DownloadMode.AUDIO_ONLY) {
+            runCatching { tempOut.delete() }
+            val fallbackArgs = mutableListOf(
+                ffmpegBin.absolutePath, "-y",
+                "-ss", startStr,
+                "-i", mediaFile.absolutePath,
+                "-t", durStr,
+                "-vn",
+                tempOut.absolutePath
+            )
+            val res = execFfmpeg(fallbackArgs)
+            code = res.first
+            out = res.second
+        }
+
+        if (code == 0 && tempOut.exists() && tempOut.length() > 1_000L) {
+            val moved = mediaFile.delete() && tempOut.renameTo(mediaFile)
+            if (!moved) tempOut.copyTo(mediaFile, overwrite = true)
+            runCatching { tempOut.delete() }
+        } else {
+            runCatching { tempOut.delete() }
+            Log.e(TAG, "Local trim failed (code=$code): ${out.takeLast(400)}")
+            throw IllegalStateException("تعذر قص المقطع عبر FFmpeg — جرب إلغاء القص أو إعادة المحاولة")
         }
     }
 
@@ -1253,19 +1406,31 @@ class MajraEngine(
         private val SPEED_REGEX = Regex("""at\s+~?(\d+(?:\.\d+)?)(B|KiB|MiB|GiB|KB|MB|GB)/s""", RegexOption.IGNORE_CASE)
         private val TOTAL_REGEX = Regex("""of\s+~?(\d+(?:\.\d+)?)(B|KiB|MiB|GiB|KB|MB|GB)""", RegexOption.IGNORE_CASE)
 
-        fun buildFormatSelector(mode: DownloadMode, containerId: String, maxHeight: Int): String {
+        fun buildFormatSelector(
+            mode: DownloadMode,
+            containerId: String,
+            maxHeight: Int,
+            relaxed: Boolean = false
+        ): String {
             val h = if (maxHeight > 0) "[height<=?$maxHeight]" else ""
+            if (relaxed) {
+                return when (mode) {
+                    DownloadMode.AUDIO_ONLY -> "bestaudio/best"
+                    DownloadMode.VIDEO_ONLY -> "bestvideo$h/best$h/best"
+                    DownloadMode.AV -> "bestvideo$h+bestaudio/best$h/bestvideo+bestaudio/best"
+                }
+            }
             return when (mode) {
                 DownloadMode.AUDIO_ONLY -> "bestaudio/best"
                 DownloadMode.VIDEO_ONLY -> if (containerId == "mp4") {
-                    "bestvideo[vcodec^=avc1]$h/bestvideo[vcodec^=avc]$h/best[vcodec^=avc]$h/bestvideo$h/best$h"
+                    "bestvideo[vcodec^=avc1]$h/bestvideo[vcodec^=avc]$h/bestvideo[vcodec^=h264]$h/best[vcodec^=avc]$h/bestvideo$h/best$h/best"
                 } else {
-                    "bestvideo$h/best$h"
+                    "bestvideo$h/best$h/best"
                 }
                 DownloadMode.AV -> if (containerId == "mp4") {
-                    "bestvideo[vcodec^=avc1]$h+bestaudio[acodec^=mp4a]/bestvideo[vcodec^=avc]$h+bestaudio/best[vcodec^=avc]$h/bestvideo$h+bestaudio/best$h"
+                    "bestvideo[vcodec^=avc1]$h+bestaudio[acodec^=mp4a]/bestvideo[vcodec^=avc]$h+bestaudio[acodec^=mp4a]/bestvideo[vcodec^=h264]$h+bestaudio/best[vcodec^=avc]$h/bestvideo$h+bestaudio/best$h/best"
                 } else {
-                    "bestvideo$h+bestaudio/best$h"
+                    "bestvideo$h+bestaudio/best$h/best"
                 }
             }
         }

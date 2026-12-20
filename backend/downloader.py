@@ -594,9 +594,9 @@ class MajraEngine:
                 target_container = job.container if job.container in ['mp4', 'mkv', 'webm'] else 'mp4'
 
                 if job.mode == 'v':
-                    ydl_opts['format'] = f"bestvideo[height<=?{res}]/best[height<=?{res}]"
+                    ydl_opts['format'] = f"bestvideo[height<=?{res}]/best[height<=?{res}]/best"
                 else:
-                    ydl_opts['format'] = f"bestvideo[height<=?{res}]+bestaudio/best[height<=?{res}]"
+                    ydl_opts['format'] = f"bestvideo[height<=?{res}]+bestaudio/best[height<=?{res}]/bestvideo+bestaudio/best"
                 
                 # Merge into a permissive container before WebM transcoding.
                 ydl_opts['merge_output_format'] = 'mkv' if target_container == 'webm' else target_container
