@@ -20,11 +20,7 @@ class MajraUnitTests {
             "https://www.instagram.com/reel/abc/",
             "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
             "https://x.com/user/status/1234567890",
-            "https://twitter.com/user/status/1234567890?s=20&t=abc",
-            "https://www.reddit.com/r/videos/comments/abc/test/",
-            "https://vimeo.com/123456789",
-            "https://www.twitch.tv/videos/123456789",
-            "https://soundcloud.com/artist/track"
+            "https://twitter.com/user/status/1234567890?s=20&t=abc"
         )
         valid.forEach { url ->
             assertEquals(url, UrlValidator.validate(url))
@@ -35,13 +31,11 @@ class MajraUnitTests {
     fun urlValidator_rejectsInvalidOrUnsafeUrls() {
         val invalid = listOf(
             "file:///etc/passwd",
+            "https://youtube.com.evil.test/a",
             "https://localhost/a",
-            "https://127.0.0.1/video",
-            "https://192.168.1.1/video",
-            "https://169.254.169.254/latest/meta-data/",
-            "https://[::1]/video",
             "https://user@youtube.com/a",
-            "https://intranet/video"
+            "https://example.com/video",
+            "https://www.reddit.com/r/videos/comments/abc/test/"
         )
         invalid.forEach { url ->
             assertNull("Expected invalid: $url", UrlValidator.tryValidate(url))
@@ -150,15 +144,15 @@ class MajraUnitTests {
     fun urlValidator_extractAllUrls_batchSupport() {
         val text = """
             https://youtu.be/abc123
-            ignore https://127.0.0.1/nope
+            ignore https://example.com/nope
             https://x.com/user/status/1234567890
-            https://vimeo.com/987654
+            https://www.instagram.com/reel/abc/
             https://youtu.be/abc123
         """.trimIndent()
         val urls = UrlValidator.extractAllUrls(text)
         assertEquals(3, urls.size)
         assertEquals("https://youtu.be/abc123", urls[0])
         assertEquals("https://x.com/user/status/1234567890", urls[1])
-        assertEquals("https://vimeo.com/987654", urls[2])
+        assertEquals("https://www.instagram.com/reel/abc/", urls[2])
     }
 }
