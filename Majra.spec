@@ -1,7 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
+import os
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 
-datas = [('templates', 'templates'), ('static', 'static')]
+datas = [('templates', 'templates')]
+if os.path.isdir('static'):
+    datas.append(('static', 'static'))
 binaries = []
 hiddenimports = ['yt_dlp_ejs', 'curl_cffi', 'mutagen', 'PIL']
 datas += collect_data_files('yt_dlp_ejs')
