@@ -91,81 +91,100 @@ fun AnalyzerSection(
     modifier: Modifier = Modifier
 ) {
     val p = MajraTheme.palette
+    val en = MajraTheme.isEnglish
     val clipboard = LocalClipboardManager.current
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        SectionHeader(number = "01", title = "حلّل الرابط")
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(p.surface)
-                .border(1.dp, if (error != null) p.accent else p.line, RoundedCornerShape(18.dp))
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(p.surface)
+            .border(1.dp, if (error != null) p.accent else p.line, RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Card header: title + compact platform list (matches majra_mobile_app.html)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // URL input (LTR) with quick clear button
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(p.bg2)
-                        .border(1.dp, p.line.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (urlInput.isEmpty()) {
-                            Text(
-                                text = "YouTube / TikTok / Instagram / X URL",
-                                color = p.text3,
-                                fontSize = 13.sp,
-                                fontFamily = MajraTheme.monoFamily
-                            )
-                        }
-                        BasicTextField(
-                            value = urlInput,
-                            onValueChange = onUrlChange,
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                color = p.text,
-                                fontSize = 13.5.sp,
-                                fontFamily = MajraTheme.monoFamily
-                            ),
-                            cursorBrush = SolidColor(p.accent),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { onAnalyze(urlInput) }),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (urlInput.isNotEmpty()) {
-                        Spacer(Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "مسح الرابط",
-                            tint = p.text3,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clickable { onUrlChange("") }
-                        )
-                    }
-                }
-            }
+            Text(
+                text = if (en) "Extract Clip" else "استخراج المقطع",
+                color = p.text,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            LtrText(
+                text = "YT · TT · IG · X",
+                color = p.text2,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
 
-            // Paste + Analyze buttons
+        // URL input container with embedded Paste button
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(p.bg2)
+                    .border(
+                        1.dp,
+                        if (error != null) p.accent.copy(alpha = 0.7f) else p.line,
+                        RoundedCornerShape(12.dp)
+                    )
+                    .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                Box(
+                    modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (urlInput.isEmpty()) {
+                        Text(
+                            text = "YouTube / TikTok / IG / X",
+                            color = p.text3,
+                            fontSize = 12.5.sp,
+                            fontFamily = MajraTheme.monoFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = urlInput,
+                        onValueChange = onUrlChange,
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = p.text,
+                            fontSize = 12.5.sp,
+                            fontFamily = MajraTheme.monoFamily
+                        ),
+                        cursorBrush = SolidColor(p.accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { onAnalyze(urlInput) }),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                if (urlInput.isNotEmpty()) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = if (en) "Clear" else "مسح",
+                        tint = p.text3,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable { onUrlChange("") }
+                    )
+                }
+
+                // Embedded Paste pill button
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(9.dp))
-                        .border(1.dp, p.line, RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(p.surfaceHigh)
                         .clickable {
                             val clip = clipboard.getText()?.text?.trim().orEmpty()
                             if (clip.contains("http", ignoreCase = true)) {
@@ -175,81 +194,65 @@ fun AnalyzerSection(
                                 onNoClipboardUrl()
                             }
                         }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ContentPaste,
                         contentDescription = null,
-                        tint = p.text2,
-                        modifier = Modifier.size(16.dp)
+                        tint = p.text,
+                        modifier = Modifier.size(14.dp)
                     )
-                    Text(text = "لصق", color = p.text2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                }
-
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (analyzing) p.accent.copy(alpha = 0.72f) else p.accent)
-                        .clickable(enabled = !analyzing) { onAnalyze(urlInput) }
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    if (analyzing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(15.dp),
-                            strokeWidth = 2.dp,
-                            color = Color.White
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "جارٍ التحليل عبر yt-dlp…",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            text = "تحليل",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    Text(
+                        text = if (en) "Paste" else "لصق",
+                        color = p.text,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
         }
 
-        // Subtle supported platform badges
+        // Primary crimson Analyze button
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 10.dp, start = 4.dp, end = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (analyzing) p.accent.copy(alpha = 0.72f) else p.accent)
+                .clickable(enabled = !analyzing) { onAnalyze(urlInput) }
+                .padding(vertical = 13.dp, horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            Text("يدعم:", color = p.text3, fontSize = 11.sp)
-            listOf("YouTube", "TikTok", "Instagram", "X").forEach { plat ->
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(p.surface)
-                        .border(1.dp, p.line, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    LtrText(text = plat, color = p.text2, fontSize = 10.5.sp)
-                }
+            if (analyzing) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = Color.White
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (en) "Analyzing via yt-dlp…" else "جارٍ التحليل عبر yt-dlp…",
+                    color = Color.White,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = if (en) "Analyze Link" else "تحليل الرابط",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
 
@@ -259,10 +262,9 @@ fun AnalyzerSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(p.accentDim)
-                    .border(1.dp, p.accent.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                    .border(1.dp, p.accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -273,28 +275,28 @@ fun AnalyzerSection(
                     Icon(
                         imageVector = Icons.Rounded.ErrorOutline,
                         contentDescription = null,
-                        tint = p.accent,
+                        tint = p.accentText,
                         modifier = Modifier.padding(top = 2.dp).size(16.dp)
                     )
                     Text(
                         text = error,
                         color = p.text,
-                        fontSize = 12.5.sp,
-                        lineHeight = 19.sp
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
                     )
                 }
                 if (needsAuth || needsUpdate) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (needsAuth) {
                             MajraChip(
-                                text = "تسجيل الدخول وحفظ الكوكيز",
+                                text = if (en) "Sign in & save cookies" else "تسجيل الدخول وحفظ الكوكيز",
                                 selected = true,
                                 onClick = onOpenCookiesLogin
                             )
                         }
                         if (needsUpdate) {
                             MajraChip(
-                                text = "تحديث yt-dlp",
+                                text = if (en) "Update yt-dlp" else "تحديث yt-dlp",
                                 selected = false,
                                 onClick = onUpdateYtDlp
                             )

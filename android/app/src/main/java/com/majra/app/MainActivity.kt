@@ -43,7 +43,10 @@ class MainActivity : ComponentActivity() {
                 }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            MajraThemeRoot(darkTheme = settings.darkTheme) {
+            MajraThemeRoot(
+                darkTheme = settings.darkTheme,
+                isEnglish = settings.language == "en"
+            ) {
                 MainScreen(viewModel = viewModel)
             }
         }

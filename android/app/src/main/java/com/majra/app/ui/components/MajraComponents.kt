@@ -117,16 +117,18 @@ fun MajraTopBar(
     activeCount: Int,
     queuedCount: Int,
     isDark: Boolean,
+    isEnglish: Boolean = false,
     onToggleTheme: () -> Unit,
+    onToggleLanguage: () -> Unit = {},
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val p = MajraTheme.palette
     val isBusy = activeCount > 0
     val statusText = when {
-        activeCount > 0 -> "يعمل · $activeCount"
-        queuedCount > 0 -> "منتظر · $queuedCount"
-        else -> "جاهز"
+        activeCount > 0 -> if (isEnglish) "Active · $activeCount" else "يعمل · $activeCount"
+        queuedCount > 0 -> if (isEnglish) "Queued · $queuedCount" else "منتظر · $queuedCount"
+        else -> if (isEnglish) "Ready" else "جاهز"
     }
 
     val pulse = rememberInfiniteTransition(label = "pulse")
@@ -152,7 +154,7 @@ fun MajraTopBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(p.bg.copy(alpha = 0.92f))
+            .background(p.bg)
             .statusBarsPadding()
     ) {
         Row(
@@ -162,70 +164,64 @@ fun MajraTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Brand
+            // Brand (Matches majra_mobile_app.html & majra_desktop_studio.html)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(Color(0xFFFF3B53), Color(0xFFD9142E))
-                            )
-                        ),
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(p.accent),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ArrowDownward,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(9.dp))
                 Text(
-                    text = "مَجْرَى",
+                    text = if (isEnglish) "Majra" else "مَجْرَى",
                     color = p.text,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(7.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(p.accentDim)
-                        .border(1.dp, p.accent.copy(alpha = 0.28f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                        .clip(CircleShape)
+                        .background(p.surfaceHigh)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     LtrText(
                         text = "v${BuildConfig.VERSION_NAME.substringBefore('-')}",
-                        color = p.accent,
+                        color = p.text2,
                         fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
 
-            // Actions
+            // Actions: Ready pill, EN/عربي toggle, theme toggle, settings
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Live pill
+                // Status pill (emerald container when ready, crimson tint when busy)
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(p.surface.copy(alpha = 0.85f))
-                        .border(1.dp, p.line, CircleShape)
-                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                        .background(if (isBusy) p.accentDim else p.okBg)
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(10.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(8.dp)) {
                         if (isBusy) {
                             Box(
                                 modifier = Modifier
-                                    .size((8f * pulseScale).dp)
+                                    .size((7f * pulseScale).dp)
                                     .clip(CircleShape)
                                     .border(1.5.dp, p.accent.copy(alpha = pulseAlpha), CircleShape)
                             )
@@ -239,21 +235,44 @@ fun MajraTopBar(
                     }
                     Text(
                         text = statusText,
-                        color = p.text2,
+                        color = if (isBusy) p.accentText else p.okText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+
+                // Language toggle button
+                Box(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(p.surface)
+                        .border(1.dp, p.line, RoundedCornerShape(10.dp))
+                        .clickable(onClick = onToggleLanguage)
+                        .padding(horizontal = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isEnglish) "عربي" else "EN",
+                        color = p.text,
                         fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = if (isEnglish) MajraTheme.sansFamily else MajraTheme.monoFamily
                     )
                 }
 
                 MajraIconButton(
                     icon = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                    contentDescription = "تبديل المظهر",
-                    onClick = onToggleTheme
+                    contentDescription = if (isEnglish) "Toggle theme" else "تبديل المظهر",
+                    onClick = onToggleTheme,
+                    size = 34.dp
                 )
                 MajraIconButton(
                     icon = Icons.Rounded.Tune,
-                    contentDescription = "الإعدادات",
-                    onClick = onOpenSettings
+                    contentDescription = if (isEnglish) "Settings" else "الإعدادات",
+                    onClick = onOpenSettings,
+                    size = 34.dp
                 )
             }
         }
@@ -261,7 +280,7 @@ fun MajraTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(p.line.copy(alpha = 0.85f))
+                .background(p.line)
         )
     }
 }
@@ -280,7 +299,7 @@ fun MajraIconButton(
         modifier = modifier
             .size(size)
             .clip(RoundedCornerShape(10.dp))
-            .background(p.surface.copy(alpha = 0.85f))
+            .background(p.surface)
             .border(1.dp, p.line, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center

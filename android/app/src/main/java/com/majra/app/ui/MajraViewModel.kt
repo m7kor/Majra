@@ -471,6 +471,14 @@ class MajraViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun toggleLanguage() {
+        viewModelScope.launch {
+            settingsRepo.update {
+                it.copy(language = if (it.language == "en") "ar" else "en")
+            }
+        }
+    }
+
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
         viewModelScope.launch {
             settingsRepo.update(transform)

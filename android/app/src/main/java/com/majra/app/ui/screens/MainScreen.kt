@@ -46,6 +46,7 @@ import com.majra.app.ui.theme.MajraTheme
 @Composable
 fun MainScreen(viewModel: MajraViewModel) {
     val p = MajraTheme.palette
+    val en = MajraTheme.isEnglish
     val clipboard = LocalClipboardManager.current
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -85,14 +86,14 @@ fun MainScreen(viewModel: MajraViewModel) {
             .background(p.bg)
             .imePadding()
     ) {
-        DottedBackground()
-
         Column(modifier = Modifier.fillMaxSize()) {
             MajraTopBar(
                 activeCount = monitorStats.active,
                 queuedCount = monitorStats.queued,
                 isDark = settings.darkTheme,
+                isEnglish = en,
                 onToggleTheme = viewModel::toggleTheme,
+                onToggleLanguage = viewModel::toggleLanguage,
                 onOpenSettings = viewModel::openSettings
             )
 
@@ -128,7 +129,7 @@ fun MainScreen(viewModel: MajraViewModel) {
                         exit = fadeOut() + shrinkVertically()
                     ) {
                         currentMeta?.let { meta ->
-                            Spacer(Modifier.height(26.dp))
+                            Spacer(Modifier.height(16.dp))
                             VideoOptionsCard(
                                 meta = meta,
                                 picker = picker,
@@ -145,19 +146,20 @@ fun MainScreen(viewModel: MajraViewModel) {
                         }
                     }
 
-                    Spacer(Modifier.height(28.dp))
+                    Spacer(Modifier.height(16.dp))
                     ActiveJobsSection(
                         jobs = activeJobs,
                         onCancel = viewModel::cancelJob
                     )
                 }
 
-                val sidePanelContent: @Composable () -> Unit = {
+                val sidePanelContent: @Composable (Boolean) -> Unit = { tabbed ->
                     MonitorAndHistoryPanel(
                         stats = monitorStats,
                         history = history,
                         filter = histFilter,
                         query = histQuery,
+                        tabbed = tabbed,
                         onFilterChange = viewModel::setHistoryFilter,
                         onQueryChange = viewModel::setHistoryQuery,
                         onOpenDownloads = viewModel::openDownloadsFolder,
@@ -165,7 +167,11 @@ fun MainScreen(viewModel: MajraViewModel) {
                         onShareFile = viewModel::shareFile,
                         onCopyUrl = { item ->
                             clipboard.setText(AnnotatedString(item.url))
-                            viewModel.showToast(ToastKind.OK, "تم نسخ الرابط إلى الحافظة", item.url)
+                            viewModel.showToast(
+                                ToastKind.OK,
+                                if (en) "Link copied to clipboard" else "تم نسخ الرابط إلى الحافظة",
+                                item.url
+                            )
                         },
                         onRedo = { item ->
                             viewModel.onUrlInputChange(item.url)
@@ -196,7 +202,7 @@ fun MainScreen(viewModel: MajraViewModel) {
                                     mainColumnContent()
                                 }
                                 Column(modifier = Modifier.width(360.dp)) {
-                                    sidePanelContent()
+                                    sidePanelContent(false)
                                 }
                             }
                         }
@@ -218,11 +224,12 @@ fun MainScreen(viewModel: MajraViewModel) {
                                     .padding(horizontal = 20.dp, vertical = 20.dp)
                             ) {
                                 mainColumnContent()
-                                Spacer(Modifier.height(24.dp))
-                                sidePanelContent()
-                                Spacer(Modifier.height(24.dp))
+                                Spacer(Modifier.height(16.dp))
+                                sidePanelContent(true)
+                                Spacer(Modifier.height(20.dp))
                                 Text(
-                                    text = "مَجْرَى — استوديو التنزيل الفائق والسريع.",
+                                    text = if (en) "Majra — High-speed media studio without sign-in"
+                                    else "مَجْرَى — استوديو التحميل السريع بدون تسجيل دخول",
                                     color = p.text3,
                                     fontSize = 11.5.sp,
                                     textAlign = TextAlign.Center,
@@ -242,11 +249,12 @@ fun MainScreen(viewModel: MajraViewModel) {
                                 .padding(horizontal = 16.dp, vertical = 18.dp)
                         ) {
                             mainColumnContent()
-                            Spacer(Modifier.height(24.dp))
-                            sidePanelContent()
-                            Spacer(Modifier.height(20.dp))
+                            Spacer(Modifier.height(16.dp))
+                            sidePanelContent(true)
+                            Spacer(Modifier.height(16.dp))
                             Text(
-                                text = "مَجْرَى — استوديو التنزيل الفائق والسريع.",
+                                text = if (en) "Majra — High-speed media studio without sign-in"
+                                else "مَجْرَى — استوديو التحميل السريع بدون تسجيل دخول",
                                 color = p.text3,
                                 fontSize = 11.5.sp,
                                 textAlign = TextAlign.Center,

@@ -163,6 +163,7 @@ data class HistoryItem(
 @Serializable
 data class AppSettings(
     val darkTheme: Boolean = true,
+    val language: String = "ar",
     val maxConcurrent: Int = 3,
     val speedLimitMb: Int = 0, // 0 = unlimited
     val notifyMode: NotifyMode = NotifyMode.SOUND,

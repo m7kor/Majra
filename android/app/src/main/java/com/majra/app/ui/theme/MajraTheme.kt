@@ -25,6 +25,7 @@ data class MajraPalette(
     val bg2: Color,
     val surface: Color,
     val surface2: Color,
+    val surfaceHigh: Color,
     val line: Color,
     val line2: Color,
     val text: Color,
@@ -33,44 +34,55 @@ data class MajraPalette(
     val accent: Color,
     val accentH: Color,
     val accentDim: Color,
+    val accentText: Color,
     val ok: Color,
+    val okBg: Color,
+    val okText: Color,
     val warn: Color
 )
 
 val MajraDarkPalette = MajraPalette(
     isDark = true,
-    bg = Color(0xFF0F0E0D),
-    bg2 = Color(0xFF151412),
-    surface = Color(0xFF181715),
-    surface2 = Color(0xFF201E1B),
-    line = Color(0xFF2B2723),
-    line2 = Color(0xFF3A3530),
-    text = Color(0xFFECE8E1),
-    text2 = Color(0xFFA59D92),
-    text3 = Color(0xFF6E675E),
-    accent = Color(0xFFFF3D4E),
-    accentH = Color(0xFFFF5A68),
-    accentDim = Color(0x1FFF3D4E),
-    ok = Color(0xFF4CB782),
-    warn = Color(0xFFE0A64C)
+    bg = Color(0xFF111114),           // dark-surface
+    bg2 = Color(0xFF0D0D10),          // dark-surface-container-lowest
+    surface = Color(0xFF18181C),      // dark-surface-container-low
+    surface2 = Color(0xFF1E1E24),     // dark-surface-container
+    surfaceHigh = Color(0xFF27272F),  // dark-surface-container-high
+    line = Color(0xFF2E2E38),         // dark-outline-variant
+    line2 = Color(0xFF3F3F4C),        // elevated outline
+    text = Color(0xFFF4F4F6),         // dark-on-surface
+    text2 = Color(0xFFA1A1AA),        // dark-on-surface-variant
+    text3 = Color(0xFF71717A),        // dark-outline
+    accent = Color(0xFFE11D48),       // brand-crimson / dark-primary-container
+    accentH = Color(0xFFF43F5E),      // hover / pressed crimson
+    accentDim = Color(0x24E11D48),    // soft crimson tint
+    accentText = Color(0xFFFFB3B6),   // dark-primary
+    ok = Color(0xFF10B981),           // status-ready
+    okBg = Color(0xFF064E3B),         // dark-tertiary-container
+    okText = Color(0xFFA7F3D0),       // dark-on-tertiary-container
+    warn = Color(0xFFF59E0B)          // status-warning
 )
 
 val MajraLightPalette = MajraPalette(
     isDark = false,
-    bg = Color(0xFFF5F2EC),
-    bg2 = Color(0xFFEDE9E0),
-    surface = Color(0xFFFFFDF9),
-    surface2 = Color(0xFFF2EEE5),
-    line = Color(0xFFE3DCD0),
-    line2 = Color(0xFFCFC6B6),
-    text = Color(0xFF231F1A),
-    text2 = Color(0xFF6D6558),
-    text3 = Color(0xFFA29A88),
-    accent = Color(0xFFE02F3E),
-    accentH = Color(0xFFC72431),
-    accentDim = Color(0x17E02F3E),
-    ok = Color(0xFF2E9165),
-    warn = Color(0xFFB07F24)
+    bg = Color(0xFFFAFAFA),           // light-surface
+    bg2 = Color(0xFFFFFFFF),          // light-surface-container-lowest
+    surface = Color(0xFFF4F4F6),      // light-surface-container-low
+    surface2 = Color(0xFFECECEF),     // light-surface-container
+    surfaceHigh = Color(0xFFE4E4E7),  // light-surface-container-high
+    line = Color(0xFFD4D4D8),         // light-outline-variant
+    line2 = Color(0xFFB4B4BC),        // elevated outline
+    text = Color(0xFF18181B),         // light-on-surface
+    text2 = Color(0xFF52525B),        // light-on-surface-variant
+    text3 = Color(0xFF71717A),        // light-outline
+    accent = Color(0xFFE11D48),       // brand-crimson / light-primary-container
+    accentH = Color(0xFFB80035),      // light-primary
+    accentDim = Color(0x1AE11D48),    // soft crimson tint
+    accentText = Color(0xFFB80035),   // light-primary
+    ok = Color(0xFF10B981),           // status-ready
+    okBg = Color(0xFFD1FAE5),         // light-tertiary-container
+    okText = Color(0xFF00382D),       // light-on-tertiary-container
+    warn = Color(0xFFF59E0B)          // status-warning
 )
 
 val MajraArabicFontFamily = FontFamily(
@@ -109,10 +121,14 @@ val MajraTypography = Typography(
 )
 
 val LocalMajraPalette = staticCompositionLocalOf { MajraDarkPalette }
+val LocalMajraIsEnglish = staticCompositionLocalOf { false }
 
 object MajraTheme {
     val palette: MajraPalette
         @Composable get() = LocalMajraPalette.current
+
+    val isEnglish: Boolean
+        @Composable get() = LocalMajraIsEnglish.current
 
     val monoFamily: FontFamily = MajraMonoFontFamily
     val sansFamily: FontFamily = MajraArabicFontFamily
@@ -128,6 +144,7 @@ object MajraTheme {
 @Composable
 fun MajraThemeRoot(
     darkTheme: Boolean = true,
+    isEnglish: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val palette = if (darkTheme) MajraDarkPalette else MajraLightPalette
@@ -163,7 +180,8 @@ fun MajraThemeRoot(
 
     CompositionLocalProvider(
         LocalMajraPalette provides palette,
-        LocalLayoutDirection provides LayoutDirection.Rtl
+        LocalMajraIsEnglish provides isEnglish,
+        LocalLayoutDirection provides if (isEnglish) LayoutDirection.Ltr else LayoutDirection.Rtl
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
