@@ -265,26 +265,28 @@ class MajraEngine:
         if getattr(sys, 'frozen', False):
             candidates.append(os.path.dirname(sys.executable))
         candidates.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        # 3. Real binaries on PATH (resolve shims when possible)
-        which_ff = shutil.which('ffmpeg')
-        if which_ff:
-            candidates.append(os.path.dirname(os.path.realpath(which_ff)))
-        # 4. Common Windows install folders (Scoop, WinGet, YTSage, C:\ffmpeg)
+        # 3. Common real Windows install folders FIRST (avoid Scoop/WinGet tiny shims!)
         if os.name == 'nt':
             home = os.path.expanduser('~')
             candidates.extend([
                 os.path.join(home, 'scoop', 'apps', 'ffmpeg', 'current', 'bin'),
-                os.path.join(home, 'AppData', 'Local', 'Microsoft', 'WinGet', 'Links'),
                 os.path.join(home, 'AppData', 'Local', 'Programs', 'YTSage'),
                 r'C:\ffmpeg\bin',
                 r'C:\ProgramData\chocolatey\lib\ffmpeg\tools\ffmpeg\bin',
             ])
+        # 4. PATH fallback (resolved via realpath)
+        which_ff = shutil.which('ffmpeg')
+        if which_ff:
+            candidates.append(os.path.dirname(os.path.realpath(which_ff)))
         for d in candidates:
             if not d or not os.path.isdir(d):
                 continue
             ff = os.path.join(d, 'ffmpeg.exe' if os.name == 'nt' else 'ffmpeg')
             fp = os.path.join(d, 'ffprobe.exe' if os.name == 'nt' else 'ffprobe')
             if os.path.isfile(ff) and os.path.isfile(fp):
+                # Skip tiny shim launchers (< 2 MB) on Windows; yt-dlp needs the real binaries
+                if os.name == 'nt' and os.path.getsize(ff) < 2_000_000:
+                    continue
                 return d
         return None
 

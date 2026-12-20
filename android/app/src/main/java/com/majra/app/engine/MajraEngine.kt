@@ -421,7 +421,7 @@ class MajraEngine(
                 requestMethod = "GET"
                 connectTimeout = 15_000
                 readTimeout = 15_000
-                setRequestProperty("User-Agent", "Majra-Android/3.2.4")
+                setRequestProperty("User-Agent", "Majra-Android/${com.majra.app.BuildConfig.VERSION_NAME}")
                 setRequestProperty("Accept", "application/json")
             }
             try {
