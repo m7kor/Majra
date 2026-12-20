@@ -17,6 +17,12 @@ enum class ContainerFormat(val id: String, val label: String, val noteAr: String
 }
 
 @Serializable
+enum class VideoCodecMode(val id: String, val labelAr: String) {
+    COMPAT_H264("compat", "توافق كامل (H.264)"),
+    ORIGINAL("original", "الأصلي (بدون تحويل)")
+}
+
+@Serializable
 enum class SubtitleOption(val id: String, val labelAr: String) {
     NONE("none", "بدون ترجمة"),
     AR_EMBED("ar-e", "عربية · مدمجة بالملف"),
@@ -102,6 +108,7 @@ data class DownloadRequest(
     val quality: VideoQuality? = null,
     val audio: AudioFormatOption = AUDIO_FORMATS.first(),
     val container: ContainerFormat = ContainerFormat.MP4,
+    val codecMode: VideoCodecMode = VideoCodecMode.COMPAT_H264,
     val subs: SubtitleOption = SubtitleOption.NONE,
     val thumbOn: Boolean = true,
     val metaOn: Boolean = true,
@@ -149,6 +156,7 @@ data class HistoryItem(
     val finalUri: String = "",
     val finalPath: String = "",
     val mimeType: String = "",
+    val qualityLabel: String = "",
     val timestampMs: Long = System.currentTimeMillis()
 )
 

@@ -494,11 +494,27 @@ private fun HistoryRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            LtrText(
-                text = "${item.error.ifEmpty { item.filename }} · ${Formatters.fmtBytes(item.sizeBytes)} · ${Formatters.formatHourMinute(item.timestampMs)}",
-                color = if (item.status == JobStatus.ERROR) p.accent else p.text3,
-                fontSize = 10.sp
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (item.qualityLabel.isNotEmpty() && item.status == JobStatus.DONE) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(p.accentDim)
+                            .border(0.5.dp, p.accent.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        LtrText(text = item.qualityLabel, color = p.accent, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                LtrText(
+                    text = "${item.error.ifEmpty { item.filename }} · ${Formatters.fmtBytes(item.sizeBytes)} · ${Formatters.formatHourMinute(item.timestampMs)}",
+                    color = if (item.status == JobStatus.ERROR) p.accent else p.text3,
+                    fontSize = 10.sp
+                )
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             if (item.status == JobStatus.DONE) {

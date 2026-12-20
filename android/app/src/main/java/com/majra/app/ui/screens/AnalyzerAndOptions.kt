@@ -67,6 +67,7 @@ import com.majra.app.data.ContainerFormat
 import com.majra.app.data.DownloadMode
 import com.majra.app.data.Formatters
 import com.majra.app.data.SubtitleOption
+import com.majra.app.data.VideoCodecMode
 import com.majra.app.data.VideoMetadata
 import com.majra.app.ui.PickerState
 import com.majra.app.ui.components.LtrText
@@ -121,9 +122,9 @@ fun AnalyzerSection(
                     ) {
                         if (urlInput.isEmpty()) {
                             Text(
-                                text = "YouTube / TikTok / Instagram URL",
+                                text = "YouTube / TikTok / Instagram / X URL",
                                 color = p.text3,
-                                fontSize = 13.5.sp,
+                                fontSize = 13.sp,
                                 fontFamily = MajraTheme.monoFamily
                             )
                         }
@@ -239,7 +240,7 @@ fun AnalyzerSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("يدعم:", color = p.text3, fontSize = 11.sp)
-            listOf("YouTube", "TikTok", "Instagram").forEach { plat ->
+            listOf("YouTube", "TikTok", "Instagram", "X").forEach { plat ->
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
@@ -565,6 +566,25 @@ fun VideoOptionsCard(
                             selected = picker.container == c,
                             onClick = { onPickerChange { it.copy(container = c) } }
                         )
+                    }
+                }
+                if (picker.container == ContainerFormat.MP4) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(text = "الترميز:", color = p.text3, fontSize = 12.5.sp)
+                        VideoCodecMode.entries.forEach { m ->
+                            MajraChip(
+                                text = m.labelAr,
+                                selected = picker.codecMode == m,
+                                onClick = { onPickerChange { it.copy(codecMode = m) } }
+                            )
+                        }
                     }
                 }
             }

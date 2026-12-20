@@ -31,6 +31,7 @@ import com.majra.app.data.UpdateChecker
 import com.majra.app.data.UpdateInfo
 import com.majra.app.data.UpdateInstaller
 import com.majra.app.data.UrlValidator
+import com.majra.app.data.VideoCodecMode
 import com.majra.app.data.VideoMetadata
 import com.majra.app.data.VideoQuality
 import com.majra.app.engine.MajraEngine
@@ -48,6 +49,7 @@ data class PickerState(
     val selectedQuality: VideoQuality? = null,
     val selectedAudio: AudioFormatOption = AUDIO_FORMATS.first(),
     val container: ContainerFormat = ContainerFormat.MP4,
+    val codecMode: VideoCodecMode = VideoCodecMode.COMPAT_H264,
     val subs: SubtitleOption = SubtitleOption.NONE,
     val thumbOn: Boolean = true,
     val metaOn: Boolean = true,
@@ -387,6 +389,7 @@ class MajraViewModel(application: Application) : AndroidViewModel(application) {
             quality = p.selectedQuality ?: meta.videoQualities.firstOrNull(),
             audio = p.selectedAudio,
             container = p.container,
+            codecMode = p.codecMode,
             subs = p.subs,
             thumbOn = p.thumbOn,
             metaOn = p.metaOn,

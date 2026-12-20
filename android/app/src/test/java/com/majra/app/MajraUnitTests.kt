@@ -18,7 +18,9 @@ class MajraUnitTests {
             "https://youtu.be/abc",
             "https://vm.tiktok.com/abc/",
             "https://www.instagram.com/reel/abc/",
-            "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://x.com/user/status/1234567890",
+            "https://twitter.com/user/status/1234567890?s=20&t=abc"
         )
         valid.forEach { url ->
             assertEquals(url, UrlValidator.validate(url))
@@ -50,6 +52,8 @@ class MajraUnitTests {
         assertEquals("TikTok", UrlValidator.detectPlatform("https://www.tiktok.com/@demo/video/123"))
         assertEquals("Instagram", UrlValidator.detectPlatform("https://www.instagram.com/reel/abc/"))
         assertEquals("YouTube", UrlValidator.detectPlatform("https://www.youtube.com/watch?v=abc"))
+        assertEquals("X (Twitter)", UrlValidator.detectPlatform("https://x.com/user/status/123"))
+        assertEquals("X (Twitter)", UrlValidator.detectPlatform("https://twitter.com/user/status/123"))
     }
 
     @Test
@@ -84,6 +88,10 @@ class MajraUnitTests {
         assertEquals(
             "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
             UrlValidator.cleanUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        )
+        assertEquals(
+            "https://x.com/user/status/1234567890",
+            UrlValidator.cleanUrl("https://twitter.com/user/status/1234567890?s=20&t=abc")
         )
     }
 

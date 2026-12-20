@@ -10,7 +10,11 @@ object UrlValidator {
         "youtube.com",
         "youtu.be",
         "tiktok.com",
-        "instagram.com"
+        "instagram.com",
+        "twitter.com",
+        "x.com",
+        "fxtwitter.com",
+        "vxtwitter.com"
     )
 
     private val URL_REGEX = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
@@ -35,12 +39,12 @@ object UrlValidator {
     fun validate(raw: String): String {
         val url = raw.trim()
         if (url.isEmpty()) {
-            throw IllegalArgumentException("يرجى إدخال رابط فيديو من يوتيوب أو تيك توك أو إنستغرام")
+            throw IllegalArgumentException("يرجى إدخال رابط فيديو من يوتيوب أو تيك توك أو إنستغرام أو X (تويتر)")
         }
         val uri = try {
             URI(url)
         } catch (_: Exception) {
-            throw IllegalArgumentException("أدخل رابط يوتيوب أو تيك توك أو إنستغرام صالحًا")
+            throw IllegalArgumentException("أدخل رابط يوتيوب أو تيك توك أو إنستغرام أو X صالحًا")
         }
 
         val scheme = uri.scheme?.lowercase() ?: ""
@@ -54,7 +58,7 @@ object UrlValidator {
         val validHost = ALLOWED_DOMAINS.any { host == it || host.endsWith(".$it") }
 
         if (!validScheme || !validUserInfo || !validPort || !validHost) {
-            throw IllegalArgumentException("أدخل رابط يوتيوب أو تيك توك أو إنستغرام صالحًا")
+            throw IllegalArgumentException("أدخل رابط يوتيوب أو تيك توك أو إنستغرام أو X صالحًا")
         }
         return url
     }
@@ -64,12 +68,13 @@ object UrlValidator {
         return when {
             host.contains("tiktok") -> "TikTok"
             host.contains("instagram") -> "Instagram"
+            host == "x.com" || host.endsWith(".x.com") || host.contains("twitter.com") -> "X (Twitter)"
             else -> "YouTube"
         }
     }
 
     /**
-     * Strip noisy share/tracking query params (especially Instagram evlk/igsh/igshid)
+     * Strip noisy share/tracking query params (especially Instagram evlk/igsh/igshid and X s/t)
      * while keeping essential video params (e.g. YouTube v=...).
      */
     fun cleanUrl(raw: String): String {
@@ -84,6 +89,10 @@ object UrlValidator {
             host.contains("tiktok.com") && !host.contains("vm.tiktok.com") && !host.contains("vt.tiktok.com") -> {
                 val path = uri.path ?: return url
                 "https://${uri.host}$path"
+            }
+            host == "x.com" || host.endsWith(".x.com") || host.contains("twitter.com") -> {
+                val path = uri.path ?: return url
+                "https://x.com$path"
             }
             else -> url
         }

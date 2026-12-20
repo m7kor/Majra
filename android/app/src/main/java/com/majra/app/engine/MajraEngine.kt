@@ -14,6 +14,7 @@ import com.majra.app.data.JobStatus
 import com.majra.app.data.MonitorStats
 import com.majra.app.data.SubtitleOption
 import com.majra.app.data.UrlValidator
+import com.majra.app.data.VideoCodecMode
 import com.majra.app.data.VideoMetadata
 import com.majra.app.data.VideoQuality
 import com.majra.app.service.MajraDownloadService
@@ -674,8 +675,9 @@ class MajraEngine(
 
                     DownloadMode.VIDEO_ONLY -> {
                         val res = req.quality?.res ?: 0
+                        val compatMp4 = req.container.id == "mp4" && req.codecMode == VideoCodecMode.COMPAT_H264
                         addOption("-f", buildFormatSelector(req.mode, req.container.id, res))
-                        if (req.container.id == "mp4") {
+                        if (compatMp4) {
                             addOption("-S", "vcodec:h264,ext:mp4")
                         }
                         addOption("--postprocessor-args", "ffmpeg:-an")
@@ -685,15 +687,19 @@ class MajraEngine(
                             addOption("--remux-video", req.container.id)
                         }
                         if (req.metaOn) addOption("--embed-metadata")
-                        if (req.thumbOn && req.container.id in listOf("mp4", "mkv")) {
+                        // Skip attached_pic thumbnail inside compat MP4 so Snapchat/TikTok/Instagram decode it cleanly.
+                        if (req.thumbOn && req.container.id == "mkv") {
+                            addOption("--embed-thumbnail")
+                        } else if (req.thumbOn && req.container.id == "mp4" && !compatMp4) {
                             addOption("--embed-thumbnail")
                         }
                     }
 
                     DownloadMode.AV -> {
                         val res = req.quality?.res ?: 0
+                        val compatMp4 = req.container.id == "mp4" && req.codecMode == VideoCodecMode.COMPAT_H264
                         addOption("-f", buildFormatSelector(req.mode, req.container.id, res))
-                        if (req.container.id == "mp4") {
+                        if (compatMp4) {
                             addOption("-S", "vcodec:h264,acodec:aac,ext:mp4:m4a")
                         }
                         val mergeFmt = if (req.container.id == "webm") "mkv" else req.container.id
@@ -704,7 +710,10 @@ class MajraEngine(
                             addOption("--remux-video", req.container.id)
                         }
                         if (req.metaOn) addOption("--embed-metadata")
-                        if (req.thumbOn && req.container.id in listOf("mp4", "mkv")) {
+                        // Skip attached_pic thumbnail inside compat MP4 so Snapchat/TikTok/Instagram decode it cleanly.
+                        if (req.thumbOn && req.container.id == "mkv") {
+                            addOption("--embed-thumbnail")
+                        } else if (req.thumbOn && req.container.id == "mp4" && !compatMp4) {
                             addOption("--embed-thumbnail")
                         }
 
@@ -801,9 +810,19 @@ class MajraEngine(
 
             val targetExt = if (req.mode == DownloadMode.AUDIO_ONLY) req.audio.ext else req.container.id
             val producedFiles = jobDir.listFiles()?.filter { it.isFile } ?: emptyList()
-            val mediaFile = producedFiles.firstOrNull { it.extension.equals(targetExt, ignoreCase = true) }
+            var mediaFile = producedFiles.firstOrNull { it.extension.equals(targetExt, ignoreCase = true) }
                 ?: producedFiles.maxByOrNull { it.length() }
                 ?: throw IllegalStateException("لم يتم العثور على الملف النهائي بعد التنزيل")
+
+            // If user selected MP4 + COMPAT_H264, ensure the file is strictly H.264/yuv420p + AAC
+            // with NO attached_pic stream. Already-H.264 files are untouched (0% quality loss).
+            if (req.mode != DownloadMode.AUDIO_ONLY &&
+                req.container.id == "mp4" &&
+                req.codecMode == VideoCodecMode.COMPAT_H264 &&
+                mediaFile.extension.equals("mp4", ignoreCase = true)
+            ) {
+                ensureMp4CompatibleH264(mediaFile, jobId, req.mode == DownloadMode.VIDEO_ONLY)
+            }
 
             // Save main media file to Downloads/Majra/
             val saved = MediaStoreSaver.saveToDownloads(context, mediaFile, mediaFile.name)
@@ -817,6 +836,12 @@ class MajraEngine(
 
             sessionDoneBytes += saved.sizeBytes
 
+            val qLabel = if (req.mode == DownloadMode.AUDIO_ONLY) {
+                "${req.audio.ext.uppercase()} · ${req.audio.res}"
+            } else {
+                "${req.quality?.label ?: "HD"} · ${req.container.label}"
+            }
+
             val doneItem = HistoryItem(
                 id = jobId,
                 videoId = req.videoId,
@@ -829,7 +854,8 @@ class MajraEngine(
                 sizeBytes = saved.sizeBytes,
                 finalUri = saved.uriString,
                 finalPath = saved.path,
-                mimeType = saved.mimeType
+                mimeType = saved.mimeType,
+                qualityLabel = qLabel
             )
 
             queueMutex.withLock {
@@ -877,6 +903,91 @@ class MajraEngine(
     private fun updateJob(jobId: String, transform: (DownloadJobState) -> DownloadJobState) {
         _activeJobs.value = _activeJobs.value.map {
             if (it.id == jobId) transform(it) else it
+        }
+    }
+
+    /**
+     * Checks an MP4 file's video/pixel format using bundled ffprobe.
+     * - If already H.264 (yuv420p) with no extra attached_pic streams, does nothing (0% quality loss).
+     * - Otherwise re-encodes with visually transparent quality (CRF 18, yuv420p, AAC 256k, +faststart).
+     */
+    private fun ensureMp4CompatibleH264(mp4File: File, jobId: String, videoOnly: Boolean) {
+        runCatching {
+            val nativeLibDir = context.applicationInfo.nativeLibraryDir
+            val unpackedDir = File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr")
+            val ffprobeBin = listOf(
+                File(nativeLibDir, "libffprobe.so"),
+                File(unpackedDir, "bin/ffprobe")
+            ).firstOrNull { it.exists() } ?: return
+
+            val ffmpegBin = listOf(
+                File(nativeLibDir, "libffmpeg.so"),
+                File(unpackedDir, "bin/ffmpeg")
+            ).firstOrNull { it.exists() } ?: return
+
+            val ldPaths = buildList {
+                val unpackedLib = File(unpackedDir, "lib")
+                if (unpackedLib.exists()) add(unpackedLib.absolutePath)
+                add(nativeLibDir)
+            }.joinToString(":")
+
+            fun runTool(cmd: List<String>): Pair<Int, String> {
+                val pb = ProcessBuilder(cmd).redirectErrorStream(true)
+                pb.environment()["LD_LIBRARY_PATH"] = ldPaths
+                val proc = pb.start()
+                val out = proc.inputStream.bufferedReader().use { it.readText() }
+                return proc.waitFor() to out
+            }
+
+            val (_, probeOut) = runTool(
+                listOf(
+                    ffprobeBin.absolutePath,
+                    "-v", "error",
+                    "-show_entries", "stream=codec_type,codec_name,pix_fmt",
+                    "-of", "csv=p=0",
+                    mp4File.absolutePath
+                )
+            )
+            val lines = probeOut.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+            val videoStreams = lines.filter { it.endsWith(",video") || it.startsWith("video,") || it.contains("video") }
+            val hasH264Yuv420 = videoStreams.any { l ->
+                val low = l.lowercase()
+                (low.contains("h264") || low.contains("avc")) && low.contains("yuv420p")
+            }
+            val hasMultipleVideo = videoStreams.size > 1
+            if (hasH264Yuv420 && !hasMultipleVideo) {
+                return // Already optimal & 100% compatible — 0% quality loss!
+            }
+
+            updateJob(jobId) {
+                it.copy(status = JobStatus.MERGING, stageText = "تحسين توافق MP4 بجودة عالية…")
+            }
+            val tempOut = File(mp4File.parentFile, mp4File.nameWithoutExtension + ".compat.mp4")
+            val args = mutableListOf(
+                ffmpegBin.absolutePath, "-y",
+                "-i", mp4File.absolutePath,
+                "-map", "0:v:0"
+            )
+            if (videoOnly) {
+                args.add("-an")
+            } else {
+                args.addAll(listOf("-map", "0:a:0?", "-c:a", "aac", "-b:a", "256k"))
+            }
+            args.addAll(
+                listOf(
+                    "-c:v", "libx264",
+                    "-crf", "18",
+                    "-preset", "veryfast",
+                    "-pix_fmt", "yuv420p",
+                    "-movflags", "+faststart",
+                    tempOut.absolutePath
+                )
+            )
+            val (code, _) = runTool(args)
+            if (code == 0 && tempOut.exists() && tempOut.length() > 10_000L) {
+                tempOut.copyTo(mp4File, overwrite = true)
+            }
+            runCatching { tempOut.delete() }
         }
     }
 
