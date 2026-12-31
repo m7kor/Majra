@@ -4,10 +4,15 @@ import sys
 import json
 import urllib.request
 import urllib.error
+import urllib.parse
 import ctypes
 import threading
 import subprocess
 import time
+import hmac
+import secrets
+import tempfile
+import hashlib
 
 def get_visible_windows():
     user32 = ctypes.windll.user32
@@ -95,11 +100,12 @@ os.environ["PYTHONIOENCODING"] = "utf-8"
 import subprocess
 import webbrowser
 import threading
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, render_template, request, jsonify, Response, stream_with_context
 
 # Add backend directory to sys.path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from backend.downloader import MajraEngine
+from backend import update_security as upd_sec
 
 if getattr(sys, 'frozen', False):
     _base_app_dir = sys._MEIPASS
@@ -121,11 +127,16 @@ def heartbeat():
 
 app.config['JSON_AS_ASCII'] = False
 app.json.ensure_ascii = False
+
+# Per-process API token: required in the X-Majra-Token header on every
+# state-changing request so random local processes / CSRF cannot drive the API.
+SESSION_TOKEN = secrets.token_urlsafe(32)
+
 engine = MajraEngine()
 
 @app.route('/')
 def index():
-    return render_template('index.html')
+    return render_template('index.html', api_token=SESSION_TOKEN)
 
 @app.route('/api/analyze', methods=['POST'])
 def api_analyze():
@@ -157,13 +168,12 @@ def api_download():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
-@app.route('/api/progress', methods=['GET'])
-def api_progress():
+def _progress_payload():
     with engine._lock:
         jobs = list(engine.jobs.values())
         history = list(engine.history)
     active_jobs = [j.to_dict() for j in jobs if j.status in ('queued', 'meta', 'downloading', 'merging')]
-    
+
     # Calculate totals
     total_speed = sum(j['speed'] for j in active_jobs if j['status'] == 'downloading')
     active_count = sum(1 for j in active_jobs if j['status'] in ('meta', 'downloading', 'merging'))
@@ -171,7 +181,7 @@ def api_progress():
     done_count = sum(1 for h in history if h.get('status') == 'done')
     session_bytes = sum(h.get('downloaded', 0) for h in history if h.get('status') == 'done') + sum(j.get('downloaded', 0) for j in active_jobs)
 
-    return jsonify({
+    return {
         'jobs': active_jobs,
         'history': history[:500],
         'stats': {
@@ -182,7 +192,36 @@ def api_progress():
             'total_speed_mb': round(total_speed / (1024 * 1024), 2),
             'session_bytes': session_bytes
         }
-    })
+    }
+
+@app.route('/api/progress', methods=['GET'])
+def api_progress():
+    return jsonify(_progress_payload())
+
+@app.route('/api/events', methods=['GET'])
+def api_events():
+    """Server-Sent Events stream: pushes a snapshot only when it actually changes."""
+    def generate():
+        last = None
+        while True:
+            try:
+                payload = _progress_payload()
+                raw = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
+                if raw != last:
+                    last = raw
+                    yield f"data: {raw}\n\n"
+                else:
+                    yield ": keepalive\n\n"
+            except GeneratorExit:
+                raise
+            except Exception:
+                yield "event: error\ndata: {}\n\n"
+            time.sleep(0.5)
+    return Response(
+        stream_with_context(generate()),
+        mimetype='text/event-stream',
+        headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'}
+    )
 
 @app.route('/api/jobs/<job_id>/cancel', methods=['POST'])
 def api_cancel_job(job_id):
@@ -271,6 +310,10 @@ def validate_local_request():
     origin = request.headers.get('Origin')
     if origin and urlsplit(origin).netloc != request.host:
         return jsonify({'error': 'Invalid origin'}), 403
+    if request.path.startswith('/api/') and request.method not in ('GET', 'HEAD', 'OPTIONS'):
+        supplied = request.headers.get('X-Majra-Token', '')
+        if not supplied or not hmac.compare_digest(supplied, SESSION_TOKEN):
+            return jsonify({'error': 'غير مصرح: رمز الجلسة مفقود أو غير صالح'}), 403
     if request.method == 'POST' and request.is_json and not isinstance(request.get_json(silent=True), dict):
         return jsonify({'error': 'يجب إرسال كائن JSON صالح'}), 400
 
@@ -278,7 +321,7 @@ def validate_local_request():
 # GitHub Auto-Updater System
 # ==========================================
 CURRENT_VERSION = "3.8.0"
-DEFAULT_GITHUB_REPO = "B7BE1/Majra"
+DEFAULT_GITHUB_REPO = "m7kor/Majra"
 AUTO_UPDATE_DELAY = 20        # seconds after startup before the first check
 AUTO_UPDATE_INTERVAL = 30 * 60  # seconds between automatic checks
 AUTO_UPDATE_MAX_FAILURES = 3  # give up auto-retrying the same version after N failed downloads
@@ -328,11 +371,93 @@ def _normalize_repo(repo):
     return repo
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _open_github_asset(url, repo, max_bytes):
+    """Open a GitHub release asset with manual redirect validation and a size cap.
+
+    Returns (response, final_url). Caller must close the response.
+    """
+    current = upd_sec.validate_github_asset_url(url, repo)
+    opener = urllib.request.build_opener(_NoRedirectHandler)
+    for _ in range(5):
+        req = urllib.request.Request(current, headers={'User-Agent': f'Majra-App/{CURRENT_VERSION}'})
+        try:
+            resp = opener.open(req, timeout=25)
+        except urllib.error.HTTPError as exc:
+            if exc.code in (301, 302, 303, 307, 308):
+                location = exc.headers.get('Location')
+                exc.close()
+                if not location:
+                    raise UpdateCheckError('إعادة توجيه بدون عنوان')
+                nxt = urllib.parse.urljoin(current, location)
+                upd_sec.validate_github_redirect(nxt)
+                current = nxt
+                continue
+            try:
+                exc.close()
+            except Exception:
+                pass
+            raise UpdateCheckError(f'خطأ من GitHub ({exc.code})')
+        length = resp.headers.get('Content-Length')
+        if length is not None:
+            try:
+                if int(length) > max_bytes:
+                    resp.close()
+                    raise UpdateCheckError('حجم أصل الإصدار يتجاوز الحد المسموح')
+            except ValueError:
+                pass
+        return resp, current
+    raise UpdateCheckError('عدد إعادات التوجيه أكبر من المسموح')
+
+
+def _read_limited(resp, max_bytes):
+    data = resp.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise UpdateCheckError('حجم أصل الإصدار يتجاوز الحد المسموح')
+    return data
+
+
+def _fetch_verified_manifest(repo, tag, asset, assets_by_name):
+    """Download and verify <asset>.manifest.json + .sig for a release asset.
+
+    Returns the verified manifest dict, or raises UpdateCheckError.
+    """
+    asset_name = asset.get('name', '')
+    manifest_name = upd_sec.manifest_asset_name(asset_name)
+    sig_name = upd_sec.signature_asset_name(asset_name)
+    manifest_asset = assets_by_name.get(manifest_name)
+    sig_asset = assets_by_name.get(sig_name)
+    if not manifest_asset or not sig_asset:
+        raise UpdateCheckError('لا يوجد بيان تحديث موقّع لهذا الإصدار')
+    resp, _ = _open_github_asset(sig_asset.get('browser_download_url', ''), repo, upd_sec.MAX_MANIFEST_BYTES)
+    try:
+        sig_bytes = _read_limited(resp, upd_sec.MAX_MANIFEST_BYTES)
+    finally:
+        resp.close()
+    resp, _ = _open_github_asset(manifest_asset.get('browser_download_url', ''), repo, upd_sec.MAX_MANIFEST_BYTES)
+    try:
+        manifest_bytes = _read_limited(resp, upd_sec.MAX_MANIFEST_BYTES)
+    finally:
+        resp.close()
+    sig_b64 = sig_bytes.decode('utf-8', errors='strict')
+    try:
+        manifest = upd_sec.verify_manifest_for_asset(manifest_bytes, sig_b64, tag, asset_name)
+    except upd_sec.UpdateVerificationError as exc:
+        raise UpdateCheckError(f'فشل التحقق من بيان التحديث: {exc}') from exc
+    return manifest
+
+
 def fetch_update_info(repo=DEFAULT_GITHUB_REPO):
     """Query GitHub for the latest release of `repo`.
 
-    Returns a dict describing the release (same shape as /api/update/check)
-    and registers any .exe asset in `verified_updates`.
+    Returns a dict describing the release (same shape as /api/update/check).
+    Only an executable whose signed manifest verifies against the embedded
+    Ed25519 public key is registered in `verified_updates` and offered for
+    in-app installation.
     Raises UpdateCheckError on failure.
     """
     repo = _normalize_repo(repo)
@@ -343,7 +468,8 @@ def fetch_update_info(repo=DEFAULT_GITHUB_REPO):
     })
 
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
+        # URL is a fixed https://api.github.com endpoint; scheme is not user-controlled.
+        with urllib.request.urlopen(req, timeout=15) as resp:  # nosec B310
             if resp.status != 200:
                 raise UpdateCheckError(f'خطأ من GitHub ({resp.status})')
             rel = json.loads(resp.read().decode('utf-8'))
@@ -367,24 +493,57 @@ def fetch_update_info(repo=DEFAULT_GITHUB_REPO):
 
     tag = (rel.get('tag_name') or '').strip()
     has_update = is_newer_version(tag, CURRENT_VERSION)
+    assets = rel.get('assets', []) or []
+    assets_by_name = {a.get('name', ''): a for a in assets if isinstance(a, dict)}
 
     download_url = None
     asset_name = None
     asset_size = 0
-    for a in rel.get('assets', []):
+    asset_sha256 = None
+    update_verified = False
+    unverified_reason = ''
+    for a in assets:
         name = a.get('name', '')
-        if name.lower().endswith('.exe'):
-            download_url = a.get('browser_download_url')
+        if isinstance(name, str) and name.lower().endswith('.exe'):
             asset_name = name
-            asset_size = a.get('size', 0)
+            asset_size = a.get('size', 0) or 0
             break
 
-    if download_url:
-        verified_updates[download_url] = tag
+    if asset_name and has_update:
+        try:
+            manifest = _fetch_verified_manifest(repo, tag, assets_by_name[asset_name], assets_by_name)
+            asset = assets_by_name[asset_name]
+            candidate_url = asset.get('browser_download_url', '')
+            upd_sec.validate_github_asset_url(candidate_url, repo)
+            download_url = candidate_url
+            asset_size = int(manifest['size'])
+            asset_sha256 = str(manifest['sha256'])
+            update_verified = True
+            verified_updates[download_url] = {
+                'version': tag,
+                'asset_name': asset_name,
+                'sha256': asset_sha256,
+                'size': asset_size,
+                'repo': repo,
+            }
+        except (UpdateCheckError, ValueError, upd_sec.UpdateVerificationError) as exc:
+            download_url = None
+            update_verified = False
+            unverified_reason = str(exc)
+
+    message = ''
+    if has_update and not update_verified:
+        message = (
+            'يتوفر إصدار جديد لكنه لا يتضمن بيان تحديث موقّعًا وصالحًا، '
+            'لذلك لن يُثبَّت تلقائيًا. نزّله يدويًا من صفحة الإصدارات.'
+            + (f' ({unverified_reason})' if unverified_reason else '')
+        )
+
     return {
         'install_supported': bool(getattr(sys, 'frozen', False)),
         'ok': True,
         'has_update': has_update,
+        'update_verified': update_verified,
         'current_version': 'v' + CURRENT_VERSION.lstrip('v'),
         'latest_version': tag if tag else ('v' + CURRENT_VERSION.lstrip('v')),
         'title': rel.get('name') or tag,
@@ -393,7 +552,9 @@ def fetch_update_info(repo=DEFAULT_GITHUB_REPO):
         'download_url': download_url,
         'asset_name': asset_name,
         'asset_size': asset_size,
-        'repo': repo
+        'asset_sha256': asset_sha256,
+        'repo': repo,
+        'message': message,
     }
 
 @app.route('/api/update/check', methods=['POST'])
@@ -406,47 +567,118 @@ def api_update_check():
         return jsonify({'ok': False, 'error': str(e)}), status
 
 def _run_download_update(download_url, new_ver):
-    global update_progress
     update_progress['status'] = 'downloading'
     update_progress['percent'] = 0
     update_progress['downloaded'] = 0
     update_progress['total'] = 0
     update_progress['error'] = ''
     update_progress['new_version'] = new_ver
-    
+
+    staging_dir = None
     try:
+        record = verified_updates.get(download_url)
+        if not isinstance(record, dict) or record.get('version') != new_ver:
+            raise RuntimeError('لم يتم التحقق من هذا التحديث؛ أعد فحص التحديثات أولًا')
+        expected_sha256 = str(record['sha256'])
+        expected_size = int(record['size'])
+        if expected_size < upd_sec.MIN_UPDATE_BYTES or expected_size > upd_sec.MAX_UPDATE_BYTES:
+            raise RuntimeError('حجم التحديث غير مسموح به')
+
         temp_dir = os.environ.get('TEMP', os.path.dirname(os.path.abspath(__file__)))
-        import tempfile
-        fd, new_exe_path = tempfile.mkstemp(prefix='Majra_update_', suffix='.exe', dir=temp_dir)
-        os.close(fd)
-        
-        req = urllib.request.Request(download_url, headers={'User-Agent': f'Majra-App/{CURRENT_VERSION}'})
-        with urllib.request.urlopen(req, timeout=60) as resp, open(new_exe_path, 'wb') as out_f:
-            total_len = int(resp.headers.get('content-length', 0))
-            update_progress['total'] = total_len
+        staging_dir = tempfile.mkdtemp(prefix='Majra_update_', dir=temp_dir)
+        staged_path = os.path.join(staging_dir, 'staged-update.exe')
+
+        resp, _final_url = _open_github_asset(download_url, record['repo'], expected_size)
+        try:
+            total_len = int(resp.headers.get('content-length') or 0)
+            if total_len and total_len != expected_size:
+                raise RuntimeError('حجم التحديث المعلن لا يطابق البيان الموقّع')
+            update_progress['total'] = expected_size
+            digest = hashlib.sha256()
             downloaded = 0
-            block_size = 64 * 1024
-            while True:
-                chunk = resp.read(block_size)
-                if not chunk:
-                    break
-                out_f.write(chunk)
-                downloaded += len(chunk)
-                update_progress['downloaded'] = downloaded
-                if total_len > 0:
-                    update_progress['percent'] = round((downloaded / total_len) * 100, 1)
-        
-        if total_len and downloaded != total_len:
-            raise RuntimeError('ملف التحديث غير مكتمل')
-        with open(new_exe_path, 'rb') as check:
-            if check.read(2) != b'MZ':
-                raise RuntimeError('ملف التحديث ليس برنامج Windows صالحًا')
+            with open(staged_path, 'wb') as out_f:
+                while True:
+                    chunk = resp.read(64 * 1024)
+                    if not chunk:
+                        break
+                    downloaded += len(chunk)
+                    if downloaded > expected_size or downloaded > upd_sec.MAX_UPDATE_BYTES:
+                        raise RuntimeError('ملف التحديث يتجاوز الحجم المسموح به')
+                    digest.update(chunk)
+                    out_f.write(chunk)
+                    update_progress['downloaded'] = downloaded
+                    update_progress['percent'] = round((downloaded / expected_size) * 100, 1)
+        finally:
+            resp.close()
+
+        if downloaded != expected_size:
+            raise RuntimeError('ملف التحديث غير مكتمل أو لا يطابق الحجم الموقّع')
+        if digest.hexdigest().lower() != expected_sha256.lower():
+            raise RuntimeError('بصمة SHA-256 لملف التحديث غير مطابقة للبيان الموقّع')
+
+        upd_sec.verify_downloaded_executable(staged_path, expected_sha256, expected_size)
+        upd_sec.enforce_authenticode_policy(staged_path)
+
         update_progress['status'] = 'ready'
         update_progress['percent'] = 100
-        _apply_and_restart(new_exe_path)
+        _apply_and_restart(staged_path)
+        staging_dir = None  # ownership transferred to the updater script
     except Exception as e:
         update_progress['status'] = 'error'
         update_progress['error'] = str(e)
+    finally:
+        if staging_dir:
+            try:
+                import shutil
+                shutil.rmtree(staging_dir, ignore_errors=True)
+            except Exception:
+                pass
+
+
+_UPDATE_SCRIPT = r"""param(
+    [int]$OldPid,
+    [string]$Staged,
+    [string]$Target,
+    [string]$Backup,
+    [string]$LogPath
+)
+$ErrorActionPreference = 'Continue'
+function Write-UpdateLog([string]$Message) {
+    try { Add-Content -LiteralPath $LogPath -Value ("{0} {1}" -f (Get-Date -Format o), $Message) } catch {}
+}
+try {
+    $deadline = (Get-Date).AddSeconds(60)
+    while ((Get-Date) -lt $deadline) {
+        $alive = Get-Process -Id $OldPid -ErrorAction SilentlyContinue
+        if (-not $alive) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    Start-Sleep -Milliseconds 800
+    if (Test-Path -LiteralPath $Target) { Copy-Item -LiteralPath $Target -Destination $Backup -Force }
+    Copy-Item -LiteralPath $Staged -Destination $Target -Force
+    $proc = Start-Process -FilePath $Target -PassThru
+    Start-Sleep -Seconds 15
+    if ($proc.HasExited) {
+        Write-UpdateLog "new version exited early (code $($proc.ExitCode)); rolling back"
+        if (Test-Path -LiteralPath $Backup) {
+            Copy-Item -LiteralPath $Backup -Destination $Target -Force
+            Start-Process -FilePath $Target | Out-Null
+            Write-UpdateLog "rolled back to previous version"
+        }
+    } else {
+        Write-UpdateLog "new version running (pid $($proc.Id))"
+    }
+} catch {
+    Write-UpdateLog "update error: $_"
+    if (Test-Path -LiteralPath $Backup) {
+        try { Copy-Item -LiteralPath $Backup -Destination $Target -Force } catch {}
+    }
+} finally {
+    Remove-Item -LiteralPath $Staged -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
+}
+"""
+
 
 def _apply_and_restart(new_exe_path):
     if not getattr(sys, 'frozen', False):
@@ -455,30 +687,26 @@ def _apply_and_restart(new_exe_path):
     current_exe = os.path.abspath(sys.executable)
     current_pid = os.getpid()
     temp_dir = os.environ.get('TEMP', os.path.dirname(current_exe))
-    bat_file = os.path.join(temp_dir, f"majra_updater_{current_pid}.bat")
-    
-    bat_content = f"""@echo off
-chcp 65001 >nul
-timeout /t 2 /nobreak >nul
-:waitloop
-tasklist /FI "PID eq {current_pid}" 2>NUL | find /I /N "{current_pid}">NUL
-if "%ERRORLEVEL%"=="0" (
-    timeout /t 1 /nobreak >nul
-    goto waitloop
-)
-timeout /t 1 /nobreak >nul
-copy /y "{new_exe_path}" "{current_exe}" >nul
-if "%ERRORLEVEL%"=="0" (
-    del /f /q "{new_exe_path}" >nul 2>nul
-    start "" "{current_exe}"
-)
-del /f /q "%~f0" >nul 2>nul
-"""
-    with open(bat_file, 'w', encoding='utf-8') as f:
-        f.write(bat_content)
-    
-    subprocess.Popen(['cmd.exe', '/c', bat_file], creationflags=0x08000000 if os.name == 'nt' else 0)
-    
+    script_file = os.path.join(temp_dir, f"majra_updater_{current_pid}.ps1")
+    log_file = os.path.join(temp_dir, "majra_updater.log")
+    backup_exe = current_exe + '.bak'
+
+    with open(script_file, 'w', encoding='utf-8-sig') as f:
+        f.write(_UPDATE_SCRIPT)
+
+    subprocess.Popen(
+        [
+            'powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+            '-File', script_file,
+            '-OldPid', str(current_pid),
+            '-Staged', new_exe_path,
+            '-Target', current_exe,
+            '-Backup', backup_exe,
+            '-LogPath', log_file,
+        ],
+        creationflags=0x08000000 if os.name == 'nt' else 0,
+    )
+
     def _kill():
         time.sleep(1.2)
         os._exit(0)
@@ -491,13 +719,14 @@ def api_update_install():
     new_version = data.get('version', 'latest')
     if not getattr(sys, 'frozen', False):
         return jsonify({'ok': False, 'error': 'التحديث التلقائي متاح للنسخة التنفيذية فقط؛ حدّث نسخة المصدر يدويًا.'}), 400
-    if download_url not in verified_updates or verified_updates[download_url] != new_version:
+    record = verified_updates.get(download_url)
+    if not isinstance(record, dict) or record.get('version') != new_version:
         return jsonify({'ok': False, 'error': 'افحص التحديثات أولًا ثم اختر الإصدار الذي تم التحقق منه.'}), 400
     if any(j.status in ('queued', 'meta', 'downloading', 'merging') for j in list(engine.jobs.values())):
         return jsonify({'ok': False, 'error': 'انتظر اكتمال التحميلات قبل تثبيت التحديث.'}), 409
     if not download_url:
         return jsonify({'ok': False, 'error': 'رابط التحميل غير متوفر'}), 400
-    
+
     with update_lock:
         if update_progress['status'] in ('downloading', 'ready'):
             return jsonify({'ok': False, 'error': 'يوجد تحديث قيد التنفيذ'}), 409
@@ -527,6 +756,9 @@ def auto_update_tick():
         return  # network hiccup or rate limit: try again on the next interval
     if not info.get('has_update') or not info.get('download_url'):
         return
+    record = verified_updates.get(info['download_url'])
+    if not isinstance(record, dict) or record.get('version') != info.get('latest_version'):
+        return  # never auto-install an update that lacks a verified signed manifest
     tag = info['latest_version']
     if update_progress['status'] == 'error' and update_progress.get('new_version') == tag:
         if auto_update_failures.get(tag, 0) >= AUTO_UPDATE_MAX_FAILURES:

@@ -1,5 +1,6 @@
 package com.majra.app.data
 
+import java.net.InetAddress
 import java.net.URI
 
 /**
@@ -94,6 +95,83 @@ object UrlValidator {
             )
         }
         return url
+    }
+
+    /**
+     * Syntax validation PLUS DNS resolution checks. Every A/AAAA answer for the
+     * host must be a public address; loopback, private, link-local, CGNAT,
+     * multicast, documentation and IPv4-mapped private addresses are rejected.
+     * Use this at every network boundary (analysis, download, redirects).
+     */
+    fun validateResolved(raw: String, allowAll: Boolean = false): String {
+        val url = validate(raw, allowAll)
+        val host = runCatching { URI(url).host?.lowercase()?.trimEnd('.') ?: "" }.getOrDefault("")
+        if (host.isEmpty()) throw IllegalArgumentException("الرابط غير صالح")
+        assertPublicHost(host)
+        return url
+    }
+
+    fun tryValidateResolved(raw: String, allowAll: Boolean = false): String? {
+        return try {
+            validateResolved(raw, allowAll)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private fun assertPublicHost(host: String) {
+        val addresses = try {
+            InetAddress.getAllByName(host)
+        } catch (_: Exception) {
+            throw IllegalArgumentException("تعذر التحقق من عنوان النطاق")
+        }
+        if (addresses.isEmpty() || addresses.any { !isPublicAddress(it) }) {
+            throw IllegalArgumentException("عنوان الوجهة غير مسموح به")
+        }
+    }
+
+    fun isPublicAddress(address: InetAddress): Boolean = isPublicBytes(address.address)
+
+    /** Pure byte-level classification (no DNS) so it can be unit-tested offline. */
+    fun isPublicBytes(raw: ByteArray): Boolean {
+        if (raw.size == 4) return isPublicIpv4(raw)
+        if (raw.size == 16) {
+            // IPv4-mapped IPv6 (::ffff:a.b.c.d)
+            val mappedPrefix = raw.sliceArray(0 until 10).all { it == 0.toByte() } &&
+                raw[10] == 0xFF.toByte() && raw[11] == 0xFF.toByte()
+            if (mappedPrefix) return isPublicIpv4(raw.sliceArray(12 until 16))
+            val b = raw.map { it.toInt() and 0xFF }
+            val allZero = b.all { it == 0 }
+            val loopback = b.take(15).all { it == 0 } && b[15] == 1
+            if (allZero || loopback) return false
+            if (b[0] == 0xFF) return false // multicast ff00::/8
+            if ((b[0] and 0xFE) == 0xFC) return false // unique local fc00::/7
+            if (b[0] == 0xFE && (b[1] and 0xC0) == 0x80) return false // link-local fe80::/10
+            if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0D && b[3] == 0xB8) return false // 2001:db8::/32
+            return true
+        }
+        return false
+    }
+
+    private fun isPublicIpv4(raw: ByteArray): Boolean {
+        val b = raw.map { it.toInt() and 0xFF }
+        val a = b[0]
+        val second = b[1]
+        if (a == 0 || a == 10 || a == 127 || a >= 224) return false
+        if (a == 100 && second in 64..127) return false // CGNAT 100.64.0.0/10
+        if (a == 169 && second == 254) return false // link-local / cloud metadata
+        if (a == 172 && second in 16..31) return false
+        if (a == 192 && second == 168) return false
+        if (a == 192 && second == 0 && (b[2] == 0 || b[2] == 2)) return false
+        if (a == 198 && (second == 18 || second == 19)) return false
+        if (a == 198 && second == 51 && b[2] == 100) return false
+        if (a == 203 && second == 0 && b[2] == 113) return false
+        return true
+    }
+
+    fun isShortRedirectHost(url: String): Boolean {
+        val host = runCatching { URI(url).host?.lowercase()?.trimEnd('.') ?: "" }.getOrDefault("")
+        return host == "t.co"
     }
 
     fun detectPlatform(url: String): String {

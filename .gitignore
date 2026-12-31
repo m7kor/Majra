@@ -10,6 +10,11 @@ crash.log
 error.log
 cookies.txt
 
+# Update signing private keys must never be committed
+update_signing_key.txt
+*.ed25519
+*.pem
+
 # PyInstaller build artifacts
 build/
 dist/

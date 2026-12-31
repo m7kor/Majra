@@ -58,7 +58,8 @@ def wait_for_server(port: int, timeout: float = 8.0) -> bool:
     url = f"http://127.0.0.1:{port}/"
     while time.time() - start_time < timeout:
         try:
-            with urllib.request.urlopen(url, timeout=0.5) as resp:
+            # Fixed loopback health-check URL: http://127.0.0.1:<port>/
+            with urllib.request.urlopen(url, timeout=0.5) as resp:  # nosec B310
                 if resp.status == 200:
                     return True
         except Exception:

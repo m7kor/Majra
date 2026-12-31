@@ -570,8 +570,16 @@ class MajraViewModel(application: Application) : AndroidViewModel(application) {
                 val info = UpdateChecker.checkLatestRelease(_settings.value.githubRepo)
                 _updateInfo.value = info
                 if (info.hasUpdate) {
-                    _updateStatusMsg.value = "يتوفر تحديث جديد: ${info.latestVersion}"
-                    if (manual) showToast(ToastKind.OK, "يتوفر تحديث جديد (${info.latestVersion})")
+                    if (info.apkDownloadUrl == null) {
+                        val msg = info.message.ifEmpty {
+                            "يتوفر إصدار ${info.latestVersion} لكنه لا يحمل بيانًا موقّعًا صالحًا؛ نزّله يدويًا من صفحة الإصدارات."
+                        }
+                        _updateStatusMsg.value = msg
+                        if (manual) showToast(ToastKind.WARN, "التحديث غير موقّع", msg)
+                    } else {
+                        _updateStatusMsg.value = "يتوفر تحديث جديد موقّع: ${info.latestVersion}"
+                        if (manual) showToast(ToastKind.OK, "يتوفر تحديث جديد (${info.latestVersion})")
+                    }
                 } else {
                     val msg = info.message.ifEmpty { "أنت على أحدث إصدار بالفعل (${info.currentVersion})" }
                     _updateStatusMsg.value = msg
@@ -596,6 +604,11 @@ class MajraViewModel(application: Application) : AndroidViewModel(application) {
 
     fun downloadAndInstallUpdate(info: UpdateInfo) {
         val url = info.apkDownloadUrl ?: return
+        val sha256 = info.apkSha256
+        if (sha256.isNullOrBlank()) {
+            showToast(ToastKind.ERR, "التحديث غير موقّع", "لا يمكن تثبيت تحديث بدون بصمة موقّعة")
+            return
+        }
         if (_updateDownloading.value) return
         _updateDownloading.value = true
         _updateDownloadProgress.value = 0f
@@ -604,6 +617,8 @@ class MajraViewModel(application: Application) : AndroidViewModel(application) {
                 context = app,
                 downloadUrl = url,
                 assetName = info.apkAssetName ?: "Majra-${info.latestVersion}.apk",
+                expectedSha256 = sha256,
+                expectedSize = info.apkAssetSize,
                 onProgress = { pct -> _updateDownloadProgress.value = pct }
             )
             _updateDownloading.value = false

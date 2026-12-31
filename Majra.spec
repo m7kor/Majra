@@ -9,7 +9,7 @@ binaries = []
 for bin_name in ('ffmpeg.exe', 'ffprobe.exe'):
     if os.path.isfile(bin_name):
         binaries.append((bin_name, '.'))
-hiddenimports = ['yt_dlp_ejs', 'curl_cffi', 'mutagen', 'PIL']
+hiddenimports = ['yt_dlp_ejs', 'curl_cffi', 'mutagen', 'cryptography', 'cryptography.hazmat.primitives.asymmetric.ed25519']
 datas += collect_data_files('yt_dlp_ejs')
 binaries += collect_dynamic_libs('curl_cffi')
 

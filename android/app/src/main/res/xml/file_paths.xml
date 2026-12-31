@@ -3,10 +3,7 @@
     <external-path
         name="downloads"
         path="Download/Majra/" />
-    <external-files-path
-        name="app_downloads"
-        path="Download/" />
     <cache-path
-        name="cache"
-        path="/" />
+        name="updates"
+        path="updates/" />
 </paths>

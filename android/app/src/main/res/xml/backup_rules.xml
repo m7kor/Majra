@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Auto Backup rules for Android 11 and below (API <= 30).
+  Cookies, login sessions and the pending-download queue must never leave the device
+  through cloud backups or device-to-device transfer.
+-->
+<full-backup-content>
+    <exclude domain="file" path="cookies.txt" />
+    <exclude domain="file" path="pending_queue.json" />
+    <exclude domain="file" path="queue_state.json" />
+    <exclude domain="file" path="ytdlp_last_update.txt" />
+    <exclude domain="root" path="cookies.txt" />
+</full-backup-content>

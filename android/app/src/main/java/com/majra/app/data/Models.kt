@@ -200,8 +200,21 @@ data class UpdateInfo(
     val apkDownloadUrl: String? = null,
     val apkAssetName: String? = null,
     val apkAssetSize: Long = 0L,
+    val apkSha256: String? = null,
     val message: String = ""
 )
+
+@Serializable
+data class PersistedDownload(
+    val id: String,
+    val request: DownloadRequest,
+    val state: String = QUEUE_STATE_QUEUED
+) {
+    companion object {
+        const val QUEUE_STATE_QUEUED = "QUEUED"
+        const val QUEUE_STATE_RUNNING = "RUNNING"
+    }
+}
 
 data class MonitorStats(
     val active: Int = 0,

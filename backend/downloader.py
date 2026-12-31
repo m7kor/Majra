@@ -11,6 +11,11 @@ import subprocess
 from typing import Dict, Any, List, Optional
 import yt_dlp
 
+MAX_QUEUE_SIZE = 100
+MAX_ANALYZE_CONCURRENT = 2
+MIN_FREE_DISK_BYTES = 200 * 1024 * 1024
+
+
 class DownloadJob:
     def __init__(self, job_id: str, opts: Dict[str, Any]):
         self.id = job_id
@@ -96,7 +101,8 @@ class MajraEngine:
         self.max_concurrent = 3
         self.speed_limit_mb = 0 # 0 = unlimited
         self.auto_update = True
-        self.github_repo = 'B7BE1/Majra'
+        self.github_repo = 'm7kor/Majra'
+        self._analyze_sem = threading.BoundedSemaphore(MAX_ANALYZE_CONCURRENT)
         self.default_output_dir = os.path.join(os.path.expanduser('~'), 'Downloads', 'Majra')
         os.makedirs(self.default_output_dir, exist_ok=True)
 
@@ -133,19 +139,63 @@ class MajraEngine:
         return host == 'x.com' or host.endswith('.x.com') or 'twitter.com' in host or host == 't.co'
 
     @staticmethod
+    def _validate_outbound_url(url: str) -> str:
+        """Reject non-public outbound destinations (SSRF guard for redirects/media)."""
+        from backend.update_security import validate_outbound_url
+        try:
+            return validate_outbound_url(url)
+        except ValueError as exc:
+            raise ValueError('رابط التحويل أو الوسائط يشير إلى عنوان غير مسموح به') from exc
+
+    @staticmethod
     def _clean_twitter_url(url: str) -> str:
+        from urllib.parse import urljoin
+        import urllib.request
+        import urllib.error
+
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                fp.close()
+                return None
+
         parts = urlsplit(url)
         host = (parts.hostname or '').lower()
         if host == 't.co':
-            try:
-                import urllib.request
-                req = urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'Majra-App/2.5'})
-                with urllib.request.urlopen(req, timeout=10) as resp:
-                    url = resp.geturl() or url
-                    parts = urlsplit(url)
-                    host = (parts.hostname or '').lower()
-            except Exception:
-                pass
+            opener = urllib.request.build_opener(_NoRedirect)
+            current = url
+            seen = set()
+            resolved = None
+            for _ in range(5):
+                MajraEngine._validate_outbound_url(current)
+                req = urllib.request.Request(current, method='HEAD', headers={'User-Agent': 'Majra-App/2.5'})
+                try:
+                    with opener.open(req, timeout=10) as resp:
+                        resolved = current if 200 <= resp.status < 300 else None
+                        break
+                except urllib.error.HTTPError as exc:
+                    code = exc.code
+                    location = exc.headers.get('Location') if exc.headers else None
+                    exc.close()
+                    if code in (301, 302, 303, 307, 308) and location:
+                        nxt = urljoin(current, location)
+                        # Re-validate EVERY hop against the platform allowlist and DNS policy.
+                        try:
+                            current = MajraEngine.validate_url(nxt)
+                            MajraEngine._validate_outbound_url(current)
+                        except ValueError as err:
+                            raise ValueError('رابط التحويل غير مسموح به') from err
+                        if current in seen:
+                            raise ValueError('إعادة توجيه دائرية')
+                        seen.add(current)
+                        continue
+                    raise ValueError('تعذر تتبع رابط t.co')
+                except Exception as exc:
+                    raise ValueError('تعذر تتبع رابط t.co') from exc
+            if not resolved:
+                raise ValueError('عدد إعادات التوجيه أكبر من المسموح')
+            url = resolved
+            parts = urlsplit(url)
+            host = (parts.hostname or '').lower()
         if host == 'x.com' or host.endswith('.x.com') or 'twitter.com' in host:
             return f"https://x.com{parts.path}"
         return url
@@ -162,7 +212,8 @@ class MajraEngine:
                 f'https://api.fxtwitter.com/status/{status_id}',
                 headers={'User-Agent': 'Majra-App/2.5', 'Accept': 'application/json'}
             )
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            # Fixed https://api.fxtwitter.com endpoint (host is hard-coded, ID is digits-only).
+            with urllib.request.urlopen(req, timeout=15) as resp:  # nosec B310
                 data = json.loads(resp.read().decode('utf-8'))
             tweet = data.get('tweet') or {}
             videos = (tweet.get('media') or {}).get('videos') or []
@@ -170,7 +221,11 @@ class MajraEngine:
                 return None
             vid = videos[0]
             mp4_url = vid.get('url') or ''
-            if not mp4_url.startswith('http'):
+            if not mp4_url.startswith('https://'):
+                return None
+            try:
+                mp4_url = MajraEngine._validate_outbound_url(mp4_url)
+            except ValueError:
                 return None
             author = tweet.get('author') or {}
             channel = author.get('name') or author.get('screen_name') or 'X'
@@ -343,8 +398,9 @@ class MajraEngine:
         })
 
         try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url, download=False)
+            with self._analyze_sem:
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    info = ydl.extract_info(url, download=False)
         except Exception:
             if is_twitter:
                 fx = self._fetch_fxtwitter(url)
@@ -505,12 +561,24 @@ class MajraEngine:
             raise ValueError('يلزم تثبيت FFmpeg و ffprobe وإضافتهما إلى PATH ثم إعادة تشغيل التطبيق')
         with self._lock:
             import uuid
+            pending_jobs = sum(
+                1 for j in self.jobs.values()
+                if j.status in ('queued', 'meta', 'downloading', 'merging')
+            )
+            if pending_jobs >= MAX_QUEUE_SIZE:
+                raise ValueError(f'قائمة الانتظار ممتلئة (الحد الأقصى {MAX_QUEUE_SIZE} مهمة)')
             job_id = f"j-{int(time.time())}-{uuid.uuid4().hex[:6]}"
-            
-            # Ensure output dir exists
+
+            # Ensure output dir exists and there is enough free disk space
             output_dir = os.path.abspath(os.path.expanduser(opts.get('output_dir') or self.default_output_dir))
             opts['output_dir'] = output_dir
             os.makedirs(output_dir, exist_ok=True)
+            try:
+                free_bytes = shutil.disk_usage(output_dir).free
+            except OSError:
+                free_bytes = 0
+            if free_bytes < MIN_FREE_DISK_BYTES:
+                raise ValueError('المساحة الحرة على القرص غير كافية لبدء التحميل')
 
             job = DownloadJob(job_id, opts)
             self.jobs[job_id] = job

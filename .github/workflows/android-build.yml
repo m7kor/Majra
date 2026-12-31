@@ -11,10 +11,12 @@ on:
     branches: [ main, master ]
     paths:
       - 'android/**'
+      - '.github/workflows/android-build.yml'
   workflow_dispatch:
 
+# Least privilege at workflow level; only the release job gets contents: write.
 permissions:
-  contents: write
+  contents: read
 
 defaults:
   run:
@@ -23,19 +25,21 @@ defaults:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
         with:
           gradle-version: '8.11.1'
 
@@ -56,7 +60,18 @@ jobs:
       - name: Run unit tests
         run: gradle testDebugUnitTest --stacktrace
 
+      - name: Build debug APK (pull requests without signing secrets)
+        if: github.event_name == 'pull_request' && steps.signing.outputs.has_key != 'true'
+        run: gradle assembleDebug --stacktrace
+
+      - name: Require release signing on non-PR builds
+        if: github.event_name != 'pull_request' && steps.signing.outputs.has_key != 'true'
+        run: |
+          echo "::error::Release signing secrets are not configured (MAJRA_KEYSTORE_BASE64 / MAJRA_KEYSTORE_PASSWORD / MAJRA_KEY_ALIAS / MAJRA_KEY_PASSWORD)."
+          exit 1
+
       - name: Build Signed Release APKs (all ABIs + universal)
+        if: steps.signing.outputs.has_key == 'true'
         env:
           MAJRA_KEYSTORE_PASSWORD: ${{ secrets.MAJRA_KEYSTORE_PASSWORD }}
           MAJRA_KEY_ALIAS: ${{ secrets.MAJRA_KEY_ALIAS }}
@@ -64,6 +79,7 @@ jobs:
         run: gradle assembleRelease --stacktrace
 
       - name: Rename APKs with version tag
+        if: steps.signing.outputs.has_key == 'true'
         shell: bash
         run: |
           VER="${GITHUB_REF_NAME}"
@@ -75,16 +91,43 @@ jobs:
           cp app/build/outputs/apk/release/app-x86-release.apk ../dist_apks/Majra-${VER}-x86.apk
           cp app/build/outputs/apk/release/app-universal-release.apk ../dist_apks/Majra-${VER}-universal.apk
 
+      - name: Generate signed update manifests (release tags only)
+        if: steps.signing.outputs.has_key == 'true' && startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          MAJRA_UPDATE_SIGNING_KEY: ${{ secrets.MAJRA_UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$MAJRA_UPDATE_SIGNING_KEY" ]; then
+            echo "::error::MAJRA_UPDATE_SIGNING_KEY secret is required to publish signed Android updates."
+            exit 1
+          fi
+          for apk in ../dist_apks/*.apk; do
+            python3 ../scripts/sign_update_manifest.py --asset "$apk" --version "${GITHUB_REF_NAME}" --require-key
+          done
+
       - name: Upload APK artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: majra-android-apks
-          path: dist_apks/*.apk
+          path: dist_apks/*
           if-no-files-found: error
 
-      - name: Publish GitHub Release on tag
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download APK artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          files: dist_apks/*.apk
+          name: majra-android-apks
+          path: dist_apks
+
+      - name: Publish GitHub Release on tag
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          files: dist_apks/*
           generate_release_notes: true

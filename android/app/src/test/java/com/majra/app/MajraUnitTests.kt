@@ -172,4 +172,74 @@ class MajraUnitTests {
         assertNull(UrlValidator.tryValidate("https://[::1]/video", allowAll = true))
         assertNull(UrlValidator.tryValidate("file:///etc/passwd", allowAll = true))
     }
+
+    @Test
+    fun urlValidator_classifiesPublicAndPrivateAddresses() {
+        val blocked = listOf(
+            "127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254",
+            "100.64.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255",
+            "::1", "::", "fc00::1", "fd12::1", "fe80::1", "ff02::1", "::ffff:127.0.0.1"
+        )
+        blocked.forEach { ip ->
+            assertFalse("Expected blocked: $ip", UrlValidator.isPublicAddress(java.net.InetAddress.getByName(ip)))
+        }
+        val allowed = listOf("8.8.8.8", "1.1.1.1", "93.184.216.34", "2606:4700:4700::1111")
+        allowed.forEach { ip ->
+            assertTrue("Expected public: $ip", UrlValidator.isPublicAddress(java.net.InetAddress.getByName(ip)))
+        }
+    }
+
+    @Test
+    fun updateInstaller_sanitizesApkNames() {
+        assertEquals("evil.apk", com.majra.app.data.UpdateInstaller.sanitizeApkName("../../evil.apk"))
+        assertEquals("x.apk", com.majra.app.data.UpdateInstaller.sanitizeApkName("C:\\temp\\x.apk"))
+        assertEquals("Majra-update.apk", com.majra.app.data.UpdateInstaller.sanitizeApkName(".."))
+        assertEquals("Majra-update.apk", com.majra.app.data.UpdateInstaller.sanitizeApkName(""))
+        assertEquals("foo.apk", com.majra.app.data.UpdateInstaller.sanitizeApkName("foo"))
+        assertEquals("Majra_v1_.apk", com.majra.app.data.UpdateInstaller.sanitizeApkName("Majra v1?.apk"))
+    }
+
+    @Test
+    fun updateVerifier_acceptsSignedManifestAndRejectsTampering() {
+        val generator = org.bouncycastle.crypto.generators.Ed25519KeyPairGenerator()
+        generator.init(org.bouncycastle.crypto.KeyGenerationParameters(java.security.SecureRandom(), 256))
+        val pair = generator.generateKeyPair()
+        val publicB64 = com.majra.app.data.MiniBase64.encode((pair.public as org.bouncycastle.crypto.params.Ed25519PublicKeyParameters).encoded)
+        val sha = "a".repeat(64)
+        val manifest = """{"version":"v9.9.9","asset_name":"Majra-9.9.9-arm64-v8a.apk","sha256":"$sha","size":150000}"""
+            .toByteArray(Charsets.UTF_8)
+        val signer = org.bouncycastle.crypto.signers.Ed25519Signer()
+        signer.init(true, pair.private)
+        signer.update(manifest, 0, manifest.size)
+        val signatureB64 = com.majra.app.data.MiniBase64.encode(signer.generateSignature())
+
+        val parsed = com.majra.app.data.UpdateVerifier.parseAndVerify(
+            manifest, signatureB64, "v9.9.9", "Majra-9.9.9-arm64-v8a.apk", publicB64
+        )
+        assertEquals(sha, parsed.sha256)
+        assertEquals(150000L, parsed.size)
+
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            com.majra.app.data.UpdateVerifier.parseAndVerify(
+                manifest, signatureB64, "v9.9.8", "Majra-9.9.9-arm64-v8a.apk", publicB64
+            )
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            com.majra.app.data.UpdateVerifier.parseAndVerify(
+                manifest, signatureB64, "v9.9.9", "other.apk", publicB64
+            )
+        }
+        val tampered = String(manifest, Charsets.UTF_8).replace("150000", "150001").toByteArray(Charsets.UTF_8)
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            com.majra.app.data.UpdateVerifier.parseAndVerify(
+                tampered, signatureB64, "v9.9.9", "Majra-9.9.9-arm64-v8a.apk", publicB64
+            )
+        }
+        val badSig = com.majra.app.data.MiniBase64.encode(ByteArray(64))
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            com.majra.app.data.UpdateVerifier.parseAndVerify(
+                manifest, badSig, "v9.9.9", "Majra-9.9.9-arm64-v8a.apk", publicB64
+            )
+        }
+    }
 }

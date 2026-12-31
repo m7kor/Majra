@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.majra.app.MainActivity
 import com.majra.app.MajraApp
@@ -58,6 +59,21 @@ class MajraDownloadService : Service() {
                     buildNotification(title, content, top.percent.toInt(), indeterminate, top.id)
                 )
             }
+        }
+    }
+
+    /**
+     * Android 15+ calls this when the cumulative dataSync foreground budget (6h/24h)
+     * is exhausted. Persist the queue, stop yt-dlp workers and shut the service down
+     * promptly; remaining jobs resume on the next app launch.
+     */
+    override fun onTimeout(startId: Int) {
+        Log.w(TAG, "dataSync foreground timeout reached; preserving queue and stopping service")
+        val engine = (application as MajraApp).engine
+        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
+            runCatching { engine.onForegroundServiceTimeout() }
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf(startId)
         }
     }
 
@@ -130,6 +146,7 @@ class MajraDownloadService : Service() {
     }
 
     companion object {
+        private const val TAG = "MajraDownloadService"
         const val NOTIFICATION_ID = 2501
         private const val ACTION_CANCEL_JOB = "com.majra.app.CANCEL_JOB"
         private const val EXTRA_JOB_ID = "job_id"

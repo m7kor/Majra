@@ -5,6 +5,16 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val releaseKeystorePath: String? = System.getenv("MAJRA_KEYSTORE_FILE")
+val releaseKeystorePassword: String? = System.getenv("MAJRA_KEYSTORE_PASSWORD")
+val releaseKeyAlias: String? = System.getenv("MAJRA_KEY_ALIAS")
+val releaseKeyPassword: String? = System.getenv("MAJRA_KEY_PASSWORD")
+val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
+    rootProject.file(releaseKeystorePath).exists() &&
+    !releaseKeystorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+
 android {
     namespace = "com.majra.app"
     compileSdk = 35
@@ -22,20 +32,10 @@ android {
         }
     }
 
-    val releaseKeystorePath = System.getenv("MAJRA_KEYSTORE_FILE")
-    val releaseKeystorePassword = System.getenv("MAJRA_KEYSTORE_PASSWORD")
-    val releaseKeyAlias = System.getenv("MAJRA_KEY_ALIAS")
-    val releaseKeyPassword = System.getenv("MAJRA_KEY_PASSWORD")
-    val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
-        file(releaseKeystorePath).exists() &&
-        !releaseKeystorePassword.isNullOrBlank() &&
-        !releaseKeyAlias.isNullOrBlank() &&
-        !releaseKeyPassword.isNullOrBlank()
-
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
-                storeFile = file(releaseKeystorePath!!)
+                storeFile = rootProject.file(releaseKeystorePath!!)
                 storePassword = releaseKeystorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
@@ -47,10 +47,12 @@ android {
         release {
             isMinifyEnabled = false
             isShrinkResources = false
+            // NEVER fall back to debug signing for release builds: unsigned release
+            // artifacts are rejected by the task guard below instead.
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -118,6 +120,9 @@ dependencies {
     implementation(libs.youtubedl.ffmpeg)
     implementation(libs.youtubedl.aria2c)
 
+    // Ed25519 signature verification for update manifests (API 24+ compatible)
+    implementation(libs.bouncycastle.prov)
+
     // Networking images, persistence, serialization, coroutines
     implementation(libs.coil.compose)
     implementation(libs.androidx.datastore.preferences)
@@ -127,4 +132,20 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
+    testImplementation(libs.org.json)
+}
+
+// Refuse to build a release APK/App Bundle unless a real release signing key is configured.
+// Debug signing must never be used to publish a release build.
+tasks.configureEach {
+    if (name == "assembleRelease" || name == "bundleRelease") {
+        doFirst {
+            if (!hasReleaseSigning) {
+                throw GradleException(
+                    "Release signing is not configured. Set MAJRA_KEYSTORE_FILE, MAJRA_KEYSTORE_PASSWORD, " +
+                        "MAJRA_KEY_ALIAS and MAJRA_KEY_PASSWORD before building a release."
+                )
+            }
+        }
+    }
 }

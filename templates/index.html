@@ -12,6 +12,8 @@
 
 <meta name="theme-color" content="#111114" id="metaTheme">
 
+<meta name="majra-token" content="{{ api_token }}">
+
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8.5' fill='%23E11D48'/><path d='M16 7.5v11.5m0 0 4-4m-4 4-4-4m-5.5 7.5h19' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1112,7 +1114,9 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;bac
 
           <label style="font-size:11.5px;color:var(--text3);margin-bottom:4px;display:block">مستودع GitHub:</label>
 
-          <input class="tin" id="setRepo" placeholder="B7BE1/Majra" spellcheck="false" style="font-size:12px;padding:7px 10px;height:auto;border-radius:6px;width:100%">
+          <input class="tin" id="setRepo" placeholder="m7kor/Majra" spellcheck="false" style="font-size:12px;padding:7px 10px;height:auto;border-radius:6px;width:100%">
+
+          <small id="setRepoNote" style="display:block;margin-top:5px;font-size:10.5px;color:var(--text3);line-height:1.5">التحديثات مقبولة فقط إذا حملت بيانًا موقّعًا بمفتاح مَجْرَى الرسمي.</small>
 
         </div>
 
@@ -1204,6 +1208,20 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;bac
 ============================================================ */
 
 'use strict';
+
+/* Per-session API token (injected by the local server) is attached to every
+   fetch call; state-changing requests are rejected without it. */
+window.MAJRA_TOKEN=(document.querySelector('meta[name="majra-token"]')||{}).content||'';
+(function(){
+ const nativeFetch=window.fetch.bind(window);
+ window.fetch=(url,opts)=>{
+  opts=Object.assign({},opts||{});
+  const headers=new Headers(opts.headers||{});
+  if(window.MAJRA_TOKEN)headers.set('X-Majra-Token',window.MAJRA_TOKEN);
+  opts.headers=headers;
+  return nativeFetch(url,opts);
+ };
+})();
 
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 
@@ -1337,7 +1355,7 @@ function chime(){try{
 
 /* ---------- الإعدادات ---------- */
 
-const DEF={path:'~/Downloads/Majra',maxConcurrent:3,speedLimit:0,notify:'sound',desktop:false,githubRepo:'B7BE1/Majra',autoCheckUpdate:true};
+const DEF={path:'~/Downloads/Majra',maxConcurrent:3,speedLimit:0,notify:'sound',desktop:false,githubRepo:'m7kor/Majra',autoCheckUpdate:true};
 
 let settings=Object.assign({},DEF,load('settings',{}));
 
@@ -1374,9 +1392,16 @@ function applySettingsUI(){
 
  $('#swDesktop').checked=settings.desktop;
 
- if($('#setRepo'))$('#setRepo').value=settings.githubRepo||'B7BE1/Majra';
+ if($('#setRepo'))$('#setRepo').value=settings.githubRepo||'m7kor/Majra';
 
  if($('#swAutoCheck'))$('#swAutoCheck').checked=settings.autoCheckUpdate!==false;
+
+ const repoNote=$('#setRepoNote');
+ if(repoNote){
+  const isOfficial=(settings.githubRepo||DEF.githubRepo).trim().toLowerCase()==='m7kor/majra';
+  repoNote.textContent=isOfficial?'المستودع الرسمي — لا يُثبَّت أي تحديث إلا إذا حمل بيانًا موقّعًا بمفتاح مَجْرَى.':'مستودع مخصص: لن يُثبَّت أي تحديث إلا إذا كان بيانُه موقّعًا بالمفتاح الرسمي المضمّن في التطبيق.';
+  repoNote.style.color=isOfficial?'var(--text3)':'var(--warn)';
+ }
 
 }
 
@@ -1432,7 +1457,7 @@ function closeDrawer(){drawer.classList.remove('open');backdrop.classList.remove
 
 if($('#setRepo')) {
   $('#setRepo').addEventListener('change', e => {
-    settings.githubRepo = e.target.value.trim() || 'B7BE1/Majra';
+    settings.githubRepo = e.target.value.trim() || 'm7kor/Majra';
     saveSettings();
     toast('info', 'تم حفظ مستودع GitHub', settings.githubRepo);
   });
@@ -1448,7 +1473,7 @@ if($('#swAutoCheck')) {
 let updateData = null;
 
 async function checkUpdate(manual = false) {
-  const repo = (settings.githubRepo || 'B7BE1/Majra').trim();
+  const repo = (settings.githubRepo || 'm7kor/Majra').trim();
   const msgEl = $('#updateCheckMsg');
   const txtBtn = $('#txtCheckUpdate');
 
@@ -1473,9 +1498,13 @@ async function checkUpdate(manual = false) {
 
     if (data.has_update) {
       updateData = data;
-      if (msgEl) msgEl.innerHTML = `<span style="color:var(--ok)">يتوفر تحديث جديد: ${esc(data.latest_version)}</span>`;
-      if (data.install_supported !== false && settings.autoCheckUpdate !== false) {
-        toast('info', `يتوفر تحديث جديد (${data.latest_version})`, 'سيُنزَّل ويُثبَّت تلقائيًا خلال لحظات...');
+      const unverified = data.update_verified === false || !data.download_url;
+      if (msgEl) msgEl.innerHTML = `<span style="color:${unverified?'var(--warn)':'var(--ok)'}">${esc(unverified ? (data.message || `يتوفر إصدار ${data.latest_version} لكنه غير موقّع ولن يُثبَّت تلقائيًا`) : `يتوفر تحديث جديد موقّع: ${data.latest_version}`)}</span>`;
+      if (unverified) {
+        showUpdateModal(data);
+        if (manual) toast('warn', `إصدار ${data.latest_version} غير موقّع`, 'نزّله يدويًا من صفحة الإصدارات');
+      } else if (data.install_supported !== false && settings.autoCheckUpdate !== false) {
+        toast('info', `يتوفر تحديث جديد (${data.latest_version})`, 'سيُنزَّل ويُثبَّت تلقائيًا بعد التحقق من التوقيع...');
       } else {
         showUpdateModal(data);
         toast('ok', `يتوفر تحديث جديد (${data.latest_version})`, 'انقر لتثبيت التحديث الآن');
@@ -1519,7 +1548,7 @@ function showUpdateModal(data) {
   $('#updVer').textContent = data.latest_version;
   $('#updTitle').textContent = data.title || `تحديث جديد (${data.latest_version})`;
   $('#updNotes').textContent = data.notes || 'تحسينات وإصلاحات عامة في الأداء والسرعة.';
-  $('#btnGithubRelease').href = data.html_url || `https://github.com/${settings.githubRepo || 'B7BE1/Majra'}/releases`;
+  $('#btnGithubRelease').href = data.html_url || `https://github.com/${settings.githubRepo || 'm7kor/Majra'}/releases`;
 
   if (!data.download_url || data.install_supported === false) {
     $('#btnApplyUpdate').style.display = 'none';
@@ -1869,51 +1898,65 @@ function drawSpark(x,w,h,data,grid){
  if(data.length>1){x.lineTo(w-(data.length-1)*sx,h);x.lineTo(w,h);x.closePath();x.fillStyle=getVar('--accentDim');x.fill()}
 }
 
-let knownDoneIds=new Set(),progressInitialized=false,polling=false,lastHistoryJSON='';
+let knownDoneIds=new Set(),progressInitialized=false,polling=false,lastHistoryJSON='',lastRequestCard=null,lastProgressAt=0;
+
+function applyProgress(data){
+ if(!data)return;
+ serverJobs=data.jobs||[];
+ serverHistory=data.history||[];
+ const stats=data.stats||{};
+ lastProgressAt=Date.now();
+
+ if(!progressInitialized){serverHistory.forEach(h=>knownDoneIds.add(h.id));progressInitialized=true;}
+ // Check for newly completed jobs to play sound / toast
+ serverHistory.forEach(h=>{
+  if(h.status==='done'&&!knownDoneIds.has(h.id)){
+   knownDoneIds.add(h.id);
+   if(settings.notify!=='silent')toast('ok','اكتمل التحميل وحُفظ الملف',h.filename);
+   if(settings.notify==='sound')chime();
+   if(settings.notify!=='silent'&&settings.desktop&&'Notification' in window&&Notification.permission==='granted')new Notification('اكتمل التنزيل',{body:h.title});
+  }
+ });
+
+ // Render jobs
+ renderJobs(serverJobs);
+
+ // Render stats
+ $('#mActive').textContent=stats.active||0;
+ $('#mQueued').textContent=stats.queued||0;
+ $('#mDone').textContent=stats.done||0;
+ $('#mBytes').textContent=fmtBytes(stats.session_bytes||0);
+
+ const speedVal=stats.total_speed||0;
+ monSpeedEl.textContent=fmtSpeed(speedVal);
+ monHist.push(stats.total_speed_mb||0);
+ if(monHist.length>60)monHist.shift();
+ if(monFit||!monCtx){fitMon();monFit=false}
+ drawSpark(monCtx,monW,monH,monHist,true);
+
+ $('#hdrDot').classList.toggle('busy',(stats.active||0)>0);
+ $('#hdrState').textContent=(stats.active||0)>0?`يعمل · ${stats.active}`:((stats.queued||0)>0?`منتظر · ${stats.queued}`:'جاهز');
+
+ const historyJSON=JSON.stringify(serverHistory);
+ if(historyJSON!==lastHistoryJSON){lastHistoryJSON=historyJSON;renderHistory(serverHistory);}
+}
 
 async function pollProgress(){
  if(polling)return;polling=true;
  try{
   const res=await fetch('/api/progress');
   if(!res.ok)return;
-  const data=await res.json();
-  serverJobs=data.jobs||[];
-  serverHistory=data.history||[];
-  const stats=data.stats||{};
-
-  if(!progressInitialized){serverHistory.forEach(h=>knownDoneIds.add(h.id));progressInitialized=true;}
-  // Check for newly completed jobs to play sound / toast
-  serverHistory.forEach(h=>{
-   if(h.status==='done'&&!knownDoneIds.has(h.id)){
-    knownDoneIds.add(h.id);
-    if(settings.notify!=='silent')toast('ok','اكتمل التحميل وحُفظ الملف',h.filename);
-    if(settings.notify==='sound')chime();
-    if(settings.notify!=='silent'&&settings.desktop&&'Notification' in window&&Notification.permission==='granted')new Notification('اكتمل التنزيل',{body:h.title});
-   }
-  });
-
-  // Render jobs
-  renderJobs(serverJobs);
-
-  // Render stats
-  $('#mActive').textContent=stats.active||0;
-  $('#mQueued').textContent=stats.queued||0;
-  $('#mDone').textContent=stats.done||0;
-  $('#mBytes').textContent=fmtBytes(stats.session_bytes||0);
-
-  const speedVal=stats.total_speed||0;
-  monSpeedEl.textContent=fmtSpeed(speedVal);
-  monHist.push(stats.total_speed_mb||0);
-  if(monHist.length>60)monHist.shift();
-  if(monFit||!monCtx){fitMon();monFit=false}
-  drawSpark(monCtx,monW,monH,monHist,true);
-
-  $('#hdrDot').classList.toggle('busy',(stats.active||0)>0);
-  $('#hdrState').textContent=(stats.active||0)>0?`يعمل · ${stats.active}`:((stats.queued||0)>0?`منتظر · ${stats.queued}`:'جاهز');
-
-  const historyJSON=JSON.stringify(serverHistory);
-  if(historyJSON!==lastHistoryJSON){lastHistoryJSON=historyJSON;renderHistory(serverHistory);}
+  applyProgress(await res.json());
  }catch(e){console.error("POLL ERROR:", e)}finally{polling=false}
+}
+
+/* Live updates through Server-Sent Events; the server only pushes when state changes. */
+let progressStream=null;
+function startProgressStream(){
+ if(!('EventSource' in window)){setInterval(()=>{if(document.visibilityState==='visible')pollProgress()},1500);return;}
+ progressStream=new EventSource('/api/events');
+ progressStream.onmessage=ev=>{try{applyProgress(JSON.parse(ev.data))}catch(e){console.error("SSE PARSE ERROR:",e)}};
+ progressStream.onerror=()=>{/* EventSource reconnects automatically */};
 }
 
 function renderJobs(jobs){
@@ -2128,7 +2171,7 @@ if (settings.autoCheckUpdate !== false) {
 }
 
 /* ---------- المُشغّلات والنبض والتحديث الدوري ---------- */
-setInterval(pollProgress, 800);
+startProgressStream();
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     pollProgress();
@@ -2139,7 +2182,9 @@ window.addEventListener('focus', () => {
   pollProgress();
   fetch('/api/heartbeat', {method: 'POST'}).catch(()=>{});
 });
-setInterval(() => { fetch('/api/heartbeat', {method: 'POST'}).catch(()=>{}); }, 2000);
+/* Heartbeat stays active even when the window is minimized: the desktop shell
+   uses it to decide when the app window was actually closed. */
+setInterval(() => { fetch('/api/heartbeat', {method: 'POST'}).catch(()=>{}); }, 3000);
 pollProgress();
 
 </script>

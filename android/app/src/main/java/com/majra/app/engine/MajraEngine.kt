@@ -12,6 +12,7 @@ import com.majra.app.data.HistoryItem
 import com.majra.app.data.HistoryRepository
 import com.majra.app.data.JobStatus
 import com.majra.app.data.MonitorStats
+import com.majra.app.data.PersistedDownload
 import com.majra.app.data.SubtitleOption
 import com.majra.app.data.UrlValidator
 import com.majra.app.data.VideoCodecMode
@@ -56,9 +57,13 @@ class MajraEngine(
 
     private val workRoot = File(context.cacheDir, "majra_jobs").apply { mkdirs() }
     private val previewRoot = File(context.cacheDir, "majra_preview").apply { mkdirs() }
-    val cookiesFile: File = File(context.filesDir, "cookies.txt")
-    private val ytdlpStampFile: File = File(context.filesDir, "ytdlp_last_update.txt")
-    private val pendingQueueFile: File = File(context.filesDir, "pending_queue.json")
+    // Session cookies and queue state live in noBackupFilesDir so they are never
+    // included in Android Auto Backup / device-to-device transfer.
+    val cookiesFile: File = File(context.noBackupFilesDir, "cookies.txt")
+    private val ytdlpStampFile: File = File(context.noBackupFilesDir, "ytdlp_last_update.txt")
+    private val queueStateFile: File = File(context.noBackupFilesDir, "queue_state.json")
+    private val legacyCookiesFile: File = File(context.filesDir, "cookies.txt")
+    private val legacyPendingQueueFile: File = File(context.filesDir, "pending_queue.json")
     private val queueJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     @Volatile
@@ -82,10 +87,17 @@ class MajraEngine(
     private val pendingQueue = ArrayDeque<Pair<String, DownloadRequest>>()
     private val runningIds = ConcurrentHashMap.newKeySet<String>()
     private val cancelledIds = ConcurrentHashMap.newKeySet<String>()
+    private val timedOutJobs = ConcurrentHashMap.newKeySet<String>()
+    /** Durable source of truth for every QUEUED or RUNNING job (survives process death). */
+    private val jobRequests = LinkedHashMap<String, PersistedDownload>()
     private val speedHistory = ArrayDeque<Float>()
     private var sessionDoneBytes = 0L
 
+    @Volatile
+    private var foregroundStopped = false
+
     init {
+        migrateLegacyState()
         // Periodic monitor ticker (matches Majra desktop 800ms live monitor + sparkline)
         scope.launch {
             while (isActive) {
@@ -105,29 +117,136 @@ class MajraEngine(
         }
     }
 
-    private fun savePendingQueueSnapshot() {
+    private fun migrateLegacyState() {
         runCatching {
-            val items = pendingQueue.map { it.second }
+            if (legacyCookiesFile.exists() && !cookiesFile.exists()) {
+                cookiesFile.parentFile?.mkdirs()
+                legacyCookiesFile.copyTo(cookiesFile, overwrite = true)
+                legacyCookiesFile.delete()
+            }
+        }
+        runCatching {
+            if (!legacyPendingQueueFile.exists()) return@runCatching
+            val old = queueJson.decodeFromString<List<DownloadRequest>>(legacyPendingQueueFile.readText(Charsets.UTF_8))
+            val existing = readPersistedQueue()
+            val converted = old.mapIndexed { idx, req ->
+                PersistedDownload("j-legacy-$idx-${System.currentTimeMillis() / 1000}", req, PersistedDownload.QUEUE_STATE_QUEUED)
+            }
+            val merged = (existing + converted).distinctBy { it.id }
+            writePersistedQueue(merged)
+            legacyPendingQueueFile.delete()
+        }
+    }
+
+    private fun readPersistedQueue(): List<PersistedDownload> {
+        if (!queueStateFile.exists()) return emptyList()
+        return runCatching {
+            val raw = queueStateFile.readText(Charsets.UTF_8)
+            if (raw.isBlank()) emptyList() else queueJson.decodeFromString<List<PersistedDownload>>(raw)
+        }.getOrDefault(emptyList())
+    }
+
+    private fun writePersistedQueue(items: List<PersistedDownload>) {
+        runCatching {
             if (items.isEmpty()) {
-                pendingQueueFile.delete()
-            } else {
-                pendingQueueFile.writeText(queueJson.encodeToString(items), Charsets.UTF_8)
+                queueStateFile.delete()
+                return
+            }
+            val encoded = queueJson.encodeToString(items)
+            val tmp = File(queueStateFile.parentFile, "${queueStateFile.name}.tmp")
+            tmp.writeText(encoded, Charsets.UTF_8)
+            if (!tmp.renameTo(queueStateFile)) {
+                queueStateFile.writeText(encoded, Charsets.UTF_8)
+                tmp.delete()
+            }
+        }
+    }
+
+    /** Caller MUST hold queueMutex. Persists every queued and running job. */
+    private fun persistQueueLocked() {
+        writePersistedQueue(jobRequests.values.toList())
+    }
+
+    /** Caller MUST hold queueMutex. Re-queues durable entries left behind by a timeout/service restart. */
+    private fun requeuePersistedLocked() {
+        for (entry in jobRequests.values.toList()) {
+            if (entry.state != PersistedDownload.QUEUE_STATE_QUEUED) continue
+            if (runningIds.contains(entry.id)) continue
+            if (pendingQueue.any { it.first == entry.id }) continue
+            if (jobRequests.size > MAX_QUEUE_SIZE) break
+            pendingQueue.addLast(entry.id to entry.request)
+            if (_activeJobs.value.none { it.id == entry.id }) {
+                _activeJobs.value = _activeJobs.value + DownloadJobState(
+                    id = entry.id,
+                    videoId = entry.request.videoId,
+                    url = entry.request.url,
+                    title = entry.request.title,
+                    channel = entry.request.channel,
+                    thumb = entry.request.thumb,
+                    filename = entry.request.filename,
+                    status = JobStatus.QUEUED,
+                    stageText = "في الانتظار"
+                )
             }
         }
     }
 
     private suspend fun recoverPendingQueue() {
-        val recovered = runCatching {
-            if (!pendingQueueFile.exists()) return
-            val raw = pendingQueueFile.readText(Charsets.UTF_8)
-            if (raw.isBlank()) return
-            queueJson.decodeFromString<List<DownloadRequest>>(raw)
-        }.getOrNull() ?: return
-        runCatching { pendingQueueFile.delete() }
+        val recovered = readPersistedQueue()
         if (recovered.isEmpty()) return
         Log.i(TAG, "Recovering ${recovered.size} pending download(s) from previous session")
-        recovered.take(20).forEach { req ->
-            runCatching { enqueueJob(req) }
+        var restored = 0
+        queueMutex.withLock {
+            for (entry in recovered) {
+                if (jobRequests.containsKey(entry.id)) continue
+                if (jobRequests.size >= MAX_QUEUE_SIZE) break
+                val validUrl = runCatching {
+                    UrlValidator.validate(entry.request.url, currentSettings.allowAllPlatforms)
+                }.getOrNull() ?: continue
+                val req = entry.request.copy(url = validUrl)
+                jobRequests[entry.id] = PersistedDownload(entry.id, req, PersistedDownload.QUEUE_STATE_QUEUED)
+                pendingQueue.addLast(entry.id to req)
+                _activeJobs.value = _activeJobs.value + DownloadJobState(
+                    id = entry.id,
+                    videoId = req.videoId,
+                    url = req.url,
+                    title = req.title,
+                    channel = req.channel,
+                    thumb = req.thumb,
+                    filename = req.filename,
+                    status = JobStatus.QUEUED,
+                    stageText = "استئناف بعد إعادة التشغيل"
+                )
+                restored++
+            }
+            persistQueueLocked()
+        }
+        if (restored > 0) {
+            foregroundStopped = false
+            MajraDownloadService.start(context)
+            pumpQueue()
+        }
+    }
+
+    /**
+     * Called from Service.onTimeout() on Android 15+ when the dataSync foreground
+     * budget is exhausted. All queued AND running jobs stay in the durable store so
+     * they are resumed on the next app start; the service must stop immediately.
+     */
+    suspend fun onForegroundServiceTimeout() {
+        foregroundStopped = true
+        val activeIds = mutableListOf<String>()
+        queueMutex.withLock {
+            activeIds.addAll(runningIds)
+            for (id in activeIds) timedOutJobs.add(id)
+            for ((id, entry) in jobRequests.toList()) {
+                jobRequests[id] = entry.copy(state = PersistedDownload.QUEUE_STATE_QUEUED)
+            }
+            _activeJobs.value = emptyList()
+            persistQueueLocked()
+        }
+        for (id in activeIds) {
+            runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
         }
     }
 
@@ -199,7 +318,8 @@ class MajraEngine(
      */
     suspend fun preparePreviewVideo(rawUrl: String): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            val url = UrlValidator.cleanUrl(UrlValidator.validate(rawUrl, currentSettings.allowAllPlatforms))
+            val allowAll = currentSettings.allowAllPlatforms
+            val url = UrlValidator.cleanUrl(UrlValidator.validateResolved(UrlValidator.validate(rawUrl, allowAll), allowAll))
             if (!ensureInitialized()) {
                 throw IllegalStateException(_initError.value ?: "تعذر تهيئة المحرك")
             }
@@ -389,19 +509,43 @@ class MajraEngine(
             low.contains("ssl")
     }
 
-    private fun resolveRedirectIfShort(url: String): String {
-        if (!url.contains("://t.co/", ignoreCase = true)) return url
-        return runCatching {
-            val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+    /**
+     * Follows t.co short links manually (no automatic redirects) and re-validates
+     * EVERY hop against the platform allowlist and the public-DNS SSRF policy.
+     */
+    private fun resolveRedirectIfShort(url: String, allowAll: Boolean): String {
+        var current = url
+        var hops = 0
+        while (UrlValidator.isShortRedirectHost(current)) {
+            if (hops++ >= 4) throw IllegalArgumentException("عدد إعادات التوجيه أكبر من المسموح")
+            val conn = (java.net.URL(current).openConnection() as java.net.HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 requestMethod = "HEAD"
                 connectTimeout = 10_000
                 readTimeout = 10_000
+                setRequestProperty("User-Agent", "Majra-Android/${com.majra.app.BuildConfig.VERSION_NAME}")
             }
-            val loc = conn.getHeaderField("Location")
-            conn.disconnect()
-            if (!loc.isNullOrBlank() && loc.startsWith("http")) UrlValidator.cleanUrl(loc) else url
-        }.getOrDefault(url)
+            var next: String? = null
+            try {
+                val code = conn.responseCode
+                val loc = if (code in 300..399) conn.getHeaderField("Location") else null
+                if (loc.isNullOrBlank()) {
+                    if (code in 200..299) return current
+                    throw IllegalArgumentException("تعذر تتبع رابط t.co")
+                }
+                val resolved = java.net.URL(java.net.URL(current), loc).toString()
+                val validated = UrlValidator.validate(resolved, allowAll)
+                next = UrlValidator.validateResolved(validated, allowAll)
+            } catch (e: IllegalArgumentException) {
+                throw e
+            } catch (e: Exception) {
+                throw IllegalArgumentException("تعذر تتبع رابط t.co", e)
+            } finally {
+                conn.disconnect()
+            }
+            current = next ?: throw IllegalArgumentException("تعذر تتبع رابط t.co")
+        }
+        return current
     }
 
     private data class FxTwitterMedia(
@@ -433,8 +577,9 @@ class MajraEngine(
                 val videos = media.optJSONArray("videos") ?: return@runCatching null
                 if (videos.length() == 0) return@runCatching null
                 val video = videos.optJSONObject(0) ?: return@runCatching null
-                val mp4Url = video.optString("url", "")
-                if (!mp4Url.startsWith("http")) return@runCatching null
+                val rawMp4Url = video.optString("url", "")
+                val mp4Url = UrlValidator.tryValidateResolved(rawMp4Url, allowAll = true)
+                    ?: return@runCatching null
 
                 val author = tweet.optJSONObject("author")
                 val channel = author?.optString("name")?.ifEmpty { author.optString("screen_name", "X") } ?: "X"
@@ -474,8 +619,9 @@ class MajraEngine(
                         val ct = v.optString("content_type", "")
                         val vu = v.optString("url", "")
                         val br = v.optInt("bitrate", 0)
-                        if (ct.contains("mp4") && vu.startsWith("http")) {
-                            parsed.add(br to vu)
+                        val safeVu = if (ct.contains("mp4")) UrlValidator.tryValidateResolved(vu, allowAll = true) else null
+                        if (safeVu != null) {
+                            parsed.add(br to safeVu)
                         }
                     }
                     if (parsed.isNotEmpty()) {
@@ -511,17 +657,42 @@ class MajraEngine(
         destFile: File,
         jobId: String
     ) {
-        val conn = (java.net.URL(fileUrl).openConnection() as java.net.HttpURLConnection).apply {
-            instanceFollowRedirects = true
-            connectTimeout = 20_000
-            readTimeout = 30_000
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
-        }
-        try {
-            if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("فشل تنزيل الفيديو (${conn.responseCode})")
+        // Manual redirect handling: every hop must stay on a public HTTP(S) destination.
+        var current = UrlValidator.validateResolved(fileUrl, allowAll = true)
+        var hops = 0
+        var activeConn: java.net.HttpURLConnection? = null
+        while (true) {
+            val conn = (java.net.URL(current).openConnection() as java.net.HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 20_000
+                readTimeout = 30_000
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
             }
+            val code = conn.responseCode
+            if (code in 300..399) {
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (loc.isNullOrBlank() || ++hops > 5) {
+                    throw IllegalStateException("إعادة توجيه غير صالحة لرابط الوسائط")
+                }
+                val next = java.net.URL(java.net.URL(current), loc).toString()
+                current = UrlValidator.validateResolved(next, allowAll = true)
+                continue
+            }
+            if (code !in 200..299) {
+                conn.disconnect()
+                throw IllegalStateException("فشل تنزيل الفيديو ($code)")
+            }
+            activeConn = conn
+            break
+        }
+        val conn = activeConn ?: throw IllegalStateException("فشل الاتصال بمصدر الفيديو")
+        destFile.parentFile?.mkdirs()
+        try {
             val total = conn.contentLengthLong
+            if (total > MAX_DIRECT_DOWNLOAD_BYTES) {
+                throw IllegalStateException("حجم الفيديو يتجاوز الحد الأقصى المسموح به")
+            }
             var downloaded = 0L
             var lastTick = System.currentTimeMillis()
             var lastBytes = 0L
@@ -532,8 +703,11 @@ class MajraEngine(
                         if (cancelledIds.contains(jobId)) throw CancellationException("cancelled")
                         val read = input.read(buf)
                         if (read == -1) break
-                        out.write(buf, 0, read)
                         downloaded += read
+                        if (downloaded > MAX_DIRECT_DOWNLOAD_BYTES) {
+                            throw IllegalStateException("حجم الفيديو يتجاوز الحد الأقصى المسموح به")
+                        }
+                        out.write(buf, 0, read)
                         val now = System.currentTimeMillis()
                         if (now - lastTick >= 250L) {
                             val dt = ((now - lastTick) / 1000.0).coerceAtLeast(0.05)
@@ -564,8 +738,10 @@ class MajraEngine(
     }
 
     suspend fun analyzeUrl(rawUrl: String): VideoMetadata = withContext(Dispatchers.IO) {
-        val validated = UrlValidator.validate(rawUrl, currentSettings.allowAllPlatforms)
-        val url = UrlValidator.cleanUrl(resolveRedirectIfShort(validated))
+        val allowAll = currentSettings.allowAllPlatforms
+        val validated = UrlValidator.validate(rawUrl, allowAll)
+        val resolved = resolveRedirectIfShort(validated, allowAll)
+        val url = UrlValidator.cleanUrl(UrlValidator.validateResolved(resolved, allowAll))
         val isTwitter = UrlValidator.detectPlatform(url) == "X (Twitter)"
         if (!ensureInitialized()) {
             if (isTwitter) {
@@ -791,7 +967,10 @@ class MajraEngine(
     }
 
     suspend fun enqueueJob(req: DownloadRequest): DownloadJobState {
-        val validUrl = UrlValidator.validate(req.url, currentSettings.allowAllPlatforms)
+        val allowAll = currentSettings.allowAllPlatforms
+        val validUrl = withContext(Dispatchers.IO) {
+            UrlValidator.validateResolved(UrlValidator.validate(req.url, allowAll), allowAll)
+        }
         if (req.trim) {
             if (!req.fromSeconds.isFinite() || !req.toSeconds.isFinite() ||
                 req.fromSeconds < 0.0 || req.toSeconds <= req.fromSeconds ||
@@ -800,6 +979,13 @@ class MajraEngine(
                 throw IllegalArgumentException("أوقات القص غير صالحة")
             }
         }
+        // Refuse to start when free internal storage is critically low (working copies use cacheDir).
+        runCatching {
+            val stat = android.os.StatFs(context.filesDir.absolutePath)
+            if (stat.availableBytes < MIN_FREE_DISK_BYTES) {
+                throw IllegalStateException("المساحة الحرة على الجهاز غير كافية لبدء التحميل")
+            }
+        }.onFailure { if (it is IllegalStateException) throw it }
 
         val jobId = "j-${System.currentTimeMillis() / 1000}-${UUID.randomUUID().toString().take(6)}"
         val ext = if (req.mode == DownloadMode.AUDIO_ONLY) req.audio.ext else req.container.id
@@ -819,11 +1005,18 @@ class MajraEngine(
             status = JobStatus.QUEUED,
             stageText = "في الانتظار"
         )
+        val storedReq = req.copy(url = validUrl, filename = safeName)
 
         queueMutex.withLock {
+            if (jobRequests.size >= MAX_QUEUE_SIZE) {
+                throw IllegalStateException("قائمة الانتظار ممتلئة (الحد الأقصى $MAX_QUEUE_SIZE مهمة)")
+            }
+            foregroundStopped = false
+            requeuePersistedLocked()
             _activeJobs.value = listOf(jobState) + _activeJobs.value
-            pendingQueue.addLast(jobId to req.copy(url = validUrl, filename = safeName))
-            savePendingQueueSnapshot()
+            pendingQueue.addLast(jobId to storedReq)
+            jobRequests[jobId] = PersistedDownload(jobId, storedReq, PersistedDownload.QUEUE_STATE_QUEUED)
+            persistQueueLocked()
         }
 
         MajraDownloadService.start(context)
@@ -838,7 +1031,8 @@ class MajraEngine(
 
         val target = queueMutex.withLock {
             pendingQueue.removeAll { it.first == jobId }
-            savePendingQueueSnapshot()
+            jobRequests.remove(jobId)
+            persistQueueLocked()
             val existing = _activeJobs.value.firstOrNull { it.id == jobId }
             _activeJobs.value = _activeJobs.value.filterNot { it.id == jobId }
             existing
@@ -862,12 +1056,18 @@ class MajraEngine(
     }
 
     private suspend fun pumpQueue() {
+        if (foregroundStopped) return
         queueMutex.withLock {
+            if (foregroundStopped) return
             val maxSlots = currentSettings.maxConcurrent.coerceIn(1, 6)
             while (runningIds.size < maxSlots && pendingQueue.isNotEmpty()) {
                 val (jobId, req) = pendingQueue.removeFirst()
-                savePendingQueueSnapshot()
-                if (cancelledIds.contains(jobId)) continue
+                if (cancelledIds.contains(jobId) || !jobRequests.containsKey(jobId)) {
+                    persistQueueLocked()
+                    continue
+                }
+                jobRequests[jobId] = PersistedDownload(jobId, req, PersistedDownload.QUEUE_STATE_RUNNING)
+                persistQueueLocked()
                 runningIds.add(jobId)
                 updateJob(jobId) {
                     it.copy(status = JobStatus.META, stageText = "جلب معلومات الفيديو…")
@@ -1090,6 +1290,7 @@ class MajraEngine(
             if (dlError != null) throw dlError
 
             if (cancelledIds.contains(jobId)) throw CancellationException("cancelled")
+            if (timedOutJobs.contains(jobId)) throw CancellationException("service timeout")
 
             val targetExt = if (req.mode == DownloadMode.AUDIO_ONLY) req.audio.ext else req.container.id
             val producedFiles = jobDir.listFiles()?.filter { it.isFile } ?: emptyList()
@@ -1168,18 +1369,22 @@ class MajraEngine(
 
             queueMutex.withLock {
                 _activeJobs.value = _activeJobs.value.filterNot { it.id == jobId }
+                jobRequests.remove(jobId)
+                persistQueueLocked()
             }
             historyRepo.record(doneItem)
             _completionEvents.tryEmit(doneItem)
         } catch (_: CancellationException) {
-            // Already recorded in cancelJob
+            // Already recorded in cancelJob (or preserved for recovery after a service timeout)
         } catch (e: Exception) {
-            if (!cancelledIds.contains(jobId)) {
+            if (!cancelledIds.contains(jobId) && !timedOutJobs.contains(jobId)) {
                 Log.e(TAG, "Job $jobId failed", e)
                 val msg = localizeErrorAr(e.message.orEmpty())
                 val errState = _activeJobs.value.firstOrNull { it.id == jobId }
                 queueMutex.withLock {
                     _activeJobs.value = _activeJobs.value.filterNot { it.id == jobId }
+                    jobRequests.remove(jobId)
+                    persistQueueLocked()
                 }
                 val item = HistoryItem(
                     id = jobId,
@@ -1199,11 +1404,21 @@ class MajraEngine(
         } finally {
             runningIds.remove(jobId)
             cancelledIds.remove(jobId)
+            val wasTimedOut = timedOutJobs.remove(jobId)
+            if (!wasTimedOut) {
+                queueMutex.withLock {
+                    // Keep the durable entry when the service timed out; otherwise the job is finished.
+                    jobRequests.remove(jobId)
+                    persistQueueLocked()
+                }
+            }
             runCatching { jobDir.deleteRecursively() }
-            pumpQueue()
-            refreshStats()
-            if (_activeJobs.value.isEmpty() && runningIds.isEmpty()) {
-                MajraDownloadService.stopIfIdle(context)
+            if (!foregroundStopped) {
+                pumpQueue()
+                refreshStats()
+                if (_activeJobs.value.isEmpty() && runningIds.isEmpty()) {
+                    MajraDownloadService.stopIfIdle(context)
+                }
             }
         }
     }
@@ -1473,6 +1688,9 @@ class MajraEngine(
 
     companion object {
         private const val TAG = "MajraEngine"
+        const val MAX_QUEUE_SIZE = 150
+        const val MIN_FREE_DISK_BYTES = 150L * 1024L * 1024L
+        const val MAX_DIRECT_DOWNLOAD_BYTES = 2L * 1024L * 1024L * 1024L
         private val SPEED_REGEX = Regex("""at\s+~?(\d+(?:\.\d+)?)(B|KiB|MiB|GiB|KB|MB|GB)/s""", RegexOption.IGNORE_CASE)
         private val TOTAL_REGEX = Regex("""of\s+~?(\d+(?:\.\d+)?)(B|KiB|MiB|GiB|KB|MB|GB)""", RegexOption.IGNORE_CASE)
 

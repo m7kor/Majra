@@ -415,6 +415,17 @@ fun SettingsBottomSheet(
                         }
                     }
 
+                    Text(
+                        text = if (en) {
+                            "Updates are only installed when they carry a valid manifest signed with Majra's built-in key, matching this repository and asset name."
+                        } else {
+                            "لا يُثبَّت أي تحديث إلا إذا حمل بيانًا موقّعًا بالمفتاح الرسمي المضمّن في التطبيق وطابق اسم المستودع والملف."
+                        },
+                        color = if (settings.githubRepo.trim().equals("m7kor/Majra", ignoreCase = true)) p.text3 else p.warn,
+                        fontSize = 10.5.sp,
+                        lineHeight = 15.sp
+                    )
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
