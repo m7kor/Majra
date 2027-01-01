@@ -37,6 +37,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
@@ -106,7 +107,7 @@ fun MainScreen(viewModel: MajraViewModel) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(p.bg)
+            .background(Brush.verticalGradient(listOf(p.accentDim.copy(alpha = 0.5f), p.bg, p.bg2)))
             .imePadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {

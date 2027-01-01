@@ -1,2194 +1,446 @@
 <!DOCTYPE html>
-
 <html lang="ar" dir="rtl" data-theme="dark">
-
 <head>
-
 <meta charset="UTF-8">
-
 <meta name="viewport" content="width=device-width, initial-scale=1">
-
-<title>مَجْرَى</title>
-
-<meta name="theme-color" content="#111114" id="metaTheme">
-
+<title>مَجْرَى — استوديو الوسائط</title>
+<meta name="theme-color" content="#0b0b10" id="metaTheme">
 <meta name="majra-token" content="{{ api_token }}">
-
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8.5' fill='%23E11D48'/><path d='M16 7.5v11.5m0 0 4-4m-4 4-4-4m-5.5 7.5h19' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>">
-
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%23ff4d6d'/><stop offset='1' stop-color='%23ffb454'/></linearGradient></defs><rect width='64' height='64' rx='18' fill='%230b0b10'/><path d='M16 40c6-14 12-20 18-12s9 6 14-8' fill='none' stroke='url(%23g)' stroke-width='6' stroke-linecap='round'/><path d='M44 20h-9m9 0v9' fill='none' stroke='url(%23g)' stroke-width='6' stroke-linecap='round'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-
 <script>
-try{
-  var t=localStorage.getItem('majra.theme');
-  if(t){try{t=JSON.parse(t)}catch(e){}}
-  document.documentElement.dataset.theme=(t==='light')?'light':'dark';
-}catch(e){
-  document.documentElement.dataset.theme='dark';
-}
+try{var t=localStorage.getItem('majra.theme');if(t){try{t=JSON.parse(t)}catch(e){}}
+document.documentElement.dataset.theme=(t==='light')?'light':'dark';}catch(e){document.documentElement.dataset.theme='dark';}
 </script>
-
-<style>
-
-/* ===== الثيمات ===== */
-
-:root, [data-theme="dark"]{
-
-  --bg:#111114; --bg2:#0d0d10; --surface:#18181c; --surface2:#1e1e24;
-
-  --line:#2e2e38; --line2:#3f3f4c;
-
-  --text:#f4f4f6; --text2:#a1a1aa; --text3:#71717a;
-
-  --accent:#e11d48; --accentH:#f43f5e; --accentDim:rgba(225,29,72,.14);
-
-  --ok:#10b981; --okBg:#064e3b; --okText:#a7f3d0; --warn:#f59e0b; --shadow:0 14px 40px rgba(0,0,0,.45);
-
-}
-
-[data-theme="light"]{
-
-  --bg:#fafafa; --bg2:#ffffff; --surface:#f4f4f6; --surface2:#ececef;
-
-  --line:#d4d4d8; --line2:#b4b4bc;
-
-  --text:#18181b; --text2:#52525b; --text3:#71717a;
-
-  --accent:#e11d48; --accentH:#b80035; --accentDim:rgba(225,29,72,.10);
-
-  --ok:#10b981; --okBg:#d1fae5; --okText:#00382d; --warn:#f59e0b; --shadow:0 14px 40px rgba(24,24,27,.10);
-
-}
-
-/* ===== أساسيات ===== */
-
-*{box-sizing:border-box;margin:0;padding:0}
-
-html{scroll-behavior:smooth}
-
-body{background:var(--bg);color:var(--text);font:15px/1.75 "IBM Plex Sans Arabic",Tahoma,sans-serif;min-height:100vh;-webkit-font-smoothing:antialiased}
-
-body::before{content:"";display:none}
-
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-
-input,select{font:inherit;color:var(--text)}
-
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
-
-.num{font-family:"IBM Plex Mono",monospace;direction:ltr;unicode-bidi:isolate}
-
-.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-
-.ic.s{width:14px;height:14px}.ic.l{width:22px;height:22px}
-
-::-webkit-scrollbar{width:10px;height:10px}
-
-::-webkit-scrollbar-thumb{background:var(--line2);border-radius:99px;border:3px solid var(--bg)}
-
-*{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
-
-/* ===== الهيدر الفاخر ===== */
-
-.topbar{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--bg) 80%,transparent);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);transition:background .25s ease,border-color .25s ease}
-
-.topbar-in{max-width:1280px;margin:0 auto;padding:13px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px}
-
-.brand{display:flex;align-items:center;gap:12px;user-select:none}
-
-.brand-mark{width:38px;height:38px;background:var(--accent);color:#fff;display:grid;place-items:center;border-radius:10px;flex:none;transition:transform .16s ease,background .16s ease}
-
-.brand:hover .brand-mark{transform:scale(1.04);background:var(--accentH)}
-
-.brand-text{display:flex;align-items:center;gap:10px}
-
-.brand-text strong{display:block;font-size:19px;font-weight:700;letter-spacing:-.3px;line-height:1;color:var(--text)}
-
-.brand-tag{font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:500;padding:3px 9px;border-radius:999px;background:var(--surface2);color:var(--text2);border:1px solid var(--line);letter-spacing:.3px;line-height:1}
-
-.header-side{display:flex;align-items:center;gap:10px}
-
-.live-pill{display:flex;align-items:center;gap:7px;background:var(--okBg);border-radius:999px;padding:6px 13px;font-size:12px;font-weight:500;color:var(--okText);transition:all .2s ease}
-
-.live-pill .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);position:relative}
-
-.live-pill .dot.busy{background:var(--accent)}
-
-.live-pill .dot.busy::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1.5px solid var(--accent);animation:ping 1.5s ease-out infinite}
-
-@keyframes ping{from{transform:scale(.4);opacity:.9}to{transform:scale(1.5);opacity:0}}
-
-.iconbtn{width:38px;height:38px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 60%,transparent);border-radius:10px;display:grid;place-items:center;color:var(--text2);transition:all .18s cubic-bezier(.16,1,.3,1)}
-
-.iconbtn:hover{color:var(--text);border-color:var(--line2);background:var(--surface2);transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.12)}
-
-.iconbtn:active{transform:scale(.95)}
-
-/* ===== التخطيط ===== */
-
-.wrap{max-width:1280px;margin:0 auto;padding:28px 28px 44px;position:relative;z-index:1}
-
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 352px;gap:26px;align-items:start}
-
-.sec{margin-bottom:36px;scroll-margin-top:96px}
-
-.sec-head{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-
-.sec-no{font:600 11.5px var(--mono,"IBM Plex Mono");color:var(--accent);letter-spacing:1px}
-
-.sec-head h2{font-size:14.5px;font-weight:600}
-
-.sec-line{flex:1;height:1px;background:var(--line)}
-
-/* ===== حقل الرابط ===== */
-
-.hero{background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:8px;display:flex;gap:8px;align-items:stretch;transition:border-color .16s,box-shadow .16s}
-
-.hero:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px var(--accentDim)}
-
-.hero.bad{border-color:var(--accent)}
-
-.hero input{flex:1;min-width:120px;background:none;border:0;outline:0;padding:12px 14px;font:400 14.5px var(--mono);direction:ltr;text-align:left;color:var(--text)}
-
-.hero input::placeholder{color:var(--text3)}
-
-.paste-btn{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:9px;padding:0 16px;color:var(--text2);font-size:13px;transition:.16s;white-space:nowrap}
-
-.paste-btn:hover{color:var(--accent);border-color:var(--accent)}
-
-.analyze{display:flex;align-items:center;gap:9px;background:var(--accent);color:#fff;border-radius:9px;padding:0 22px;font-weight:600;font-size:14px;transition:background .16s;white-space:nowrap}
-
-.analyze:hover{background:var(--accentH)}
-
-.analyze:disabled{opacity:.7;cursor:wait}
-
-.spin{width:15px;height:15px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:rot .7s linear infinite;flex:none}
-
-@keyframes rot{to{transform:rotate(360deg)}}
-
-.errline{display:none;align-items:center;gap:7px;margin-top:10px;color:var(--accent);font-size:12.5px}
-
-.errline.on{display:flex}
-
-.samples{display:flex;align-items:center;gap:8px;margin-top:14px;flex-wrap:wrap}
-
-.samples>span{font-size:11.5px;color:var(--text3)}
-
-.chip{border:1px solid var(--line);border-radius:8px;padding:5px 12px;font:400 12px var(--mono);color:var(--text2);transition:.15s;white-space:nowrap}
-
-.chip:hover{border-color:var(--accent);color:var(--accent)}
-
-.chip.on{border-color:var(--accent);color:var(--accent);background:var(--accentDim)}
-
-/* ===== بطاقة الفيديو ===== */
-
-@keyframes cardIn{from{opacity:0;transform:translateY(10px)}}
-
-.sec.in .card{animation:cardIn .38s cubic-bezier(.22,1,.36,1)}
-
-.card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px}
-
-.corner{position:absolute;width:11px;height:11px;color:var(--line2);pointer-events:none}
-
-.corner::before,.corner::after{content:"";position:absolute;background:currentColor}
-
-.corner::before{left:5px;top:0;width:1px;height:11px}
-
-.corner::after{top:5px;left:0;height:1px;width:11px}
-
-.c-tl{top:-6px;right:-6px}.c-tr{top:-6px;left:-6px}.c-bl{bottom:-6px;right:-6px}.c-br{bottom:-6px;left:-6px}
-
-.vmeta{display:flex;gap:18px;align-items:flex-start;position:relative}
-
-.thumbnail{position:relative;width:min(300px,42%);flex:none}
-
-.thumbnail img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:var(--bg2)}
-
-.thdur{position:absolute;bottom:7px;right:7px;background:rgba(10,8,7,.82);color:#fff;font:500 11px var(--mono);padding:2px 7px;border-radius:5px;direction:ltr}
-
-.thov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;background:rgba(10,8,7,.55);color:#fff;font-size:12.5px;font-weight:600;text-decoration:none;opacity:0;transition:.18s}
-
-.thumbnail:hover .thov{opacity:1}
-
-.vinfo{flex:1;min-width:0;padding-left:6px}
-
-.vinfo h3{font-size:17px;font-weight:600;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-
-.vsub{margin-top:8px;font-size:13px;color:var(--text2)}
-
-.vidline{margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font:400 11.5px var(--mono);color:var(--text3)}
-
-.real-tag{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-family:"IBM Plex Sans Arabic";color:var(--ok)}
-
-.real-tag i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
-
-.card-x{position:absolute;top:14px;left:14px;z-index:2}
-
-/* اسم الملف */
-
-.frow{display:flex;align-items:center;gap:10px;margin-top:20px}
-
-.frow label{font-size:12.5px;color:var(--text3);flex:none}
-
-.frow input{flex:1;min-width:0;background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:9px 13px;font-size:13.5px;outline:0;transition:border-color .15s}
-
-.frow input:focus{border-color:var(--accent)}
-
-.freset{width:34px;height:34px;border:1px solid var(--line);border-radius:8px;display:grid;place-items:center;color:var(--text3);flex:none;transition:.15s}
-
-.freset:hover{color:var(--text);border-color:var(--line2)}
-
-/* مقسّم النوع */
-
-.seg{display:flex;background:var(--bg2);border:1px solid var(--line);border-radius:11px;padding:4px;margin-top:18px}
-
-.seg button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 6px;border-radius:8px;font-size:13.5px;color:var(--text2);transition:.18s}
-
-.seg button.on{background:var(--text);color:var(--bg);font-weight:600}
-
-/* صفوف الجودة */
-
-.qrows{margin-top:14px;border:1px solid var(--line);border-radius:11px;overflow:hidden}
-
-.qrow{display:grid;grid-template-columns:20px 76px 1fr auto auto;gap:12px;align-items:center;padding:10px 14px;cursor:pointer;transition:background .13s;border-bottom:1px solid var(--line)}
-
-.qrow:last-child{border-bottom:0}
-
-.qrow:hover{background:var(--surface2)}
-
-.qrow.sel{background:var(--accentDim);box-shadow:inset -2px 0 0 var(--accent)}
-
-.qradio{width:16px;height:16px;border:1.5px solid var(--line2);border-radius:50%;position:relative;transition:.13s}
-
-.qrow.sel .qradio{border-color:var(--accent)}
-
-.qrow.sel .qradio::after{content:"";position:absolute;inset:3.5px;border-radius:50%;background:var(--accent)}
-
-.qres{font:600 15px var(--mono);direction:ltr;text-align:right}
-
-.qinfo{font-size:12.5px;color:var(--text2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
-.qsize{font:500 12.5px var(--mono);color:var(--text2);direction:ltr;white-space:nowrap}
-
-.qbadges{display:flex;gap:6px}
-
-.bdg{font-size:10px;border:1px solid var(--line2);color:var(--text3);border-radius:5px;padding:2px 7px;white-space:nowrap}
-
-.bdg.hot{border-color:var(--accent);color:var(--accent)}
-
-/* الحاويات */
-
-.crow{display:flex;align-items:center;gap:8px;margin-top:14px;flex-wrap:wrap}
-
-.crow>span{font-size:12.5px;color:var(--text3)}
-
-/* خيارات متقدمة */
-
-.adv{margin-top:18px;border-top:1px dashed var(--line);padding-top:6px}
-
-.adv-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 2px;border-bottom:1px dashed var(--line);font-size:13.5px}
-
-.adv-row>span{color:var(--text2)}
-
-.selwrap{position:relative}
-
-.selwrap select{appearance:none;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:8px 30px 8px 12px;font-size:12.5px;cursor:pointer;outline:0}
-
-.selwrap select:focus{border-color:var(--accent)}
-
-.selwrap .ic{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text3);pointer-events:none;width:13px;height:13px}
-
-.sw{position:relative;width:38px;height:21px;flex:none}
-
-.sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:1}
-
-.sw i{position:absolute;inset:0;border-radius:99px;background:var(--line2);transition:.2s;display:block}
-
-.sw i::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:15px;height:15px;border-radius:50%;background:var(--bg);transition:.2s}
-
-.sw input:checked+i{background:var(--accent)}
-
-.sw input:checked+i::after{transform:translateX(-17px)}
-
-.trim-box{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 2px 4px;font-size:12.5px;color:var(--text2)}
-
-.trim-box input{width:92px;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:400 13px var(--mono);direction:ltr;text-align:center;outline:0}
-
-.trim-box input:focus{border-color:var(--accent)}
-
-.trim-box input.bad{border-color:var(--accent);background:var(--accentDim)}
-
-.trim-out{font:500 12px var(--mono);color:var(--text3)}
-
-/* ملخص + زر */
-
-.sumline{margin-top:20px;padding-top:16px;border-top:1px solid var(--line);font:500 13px var(--mono);color:var(--text2);direction:ltr;text-align:right;min-height:24px}
-
-.sumline.err{color:var(--accent);direction:rtl;text-align:right;font-family:"IBM Plex Sans Arabic"}
-
-.addbtn{margin-top:14px;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--accent);color:#fff;border-radius:11px;padding:14px;font-size:15px;font-weight:600;transition:background .16s,transform .1s}
-
-.addbtn:hover{background:var(--accentH)}
-
-.addbtn:active{transform:scale(.995)}
-
-.addbtn:disabled{opacity:.45;cursor:not-allowed}
-
-/* ===== التحميلات النشطة ===== */
-
-@keyframes jobIn{from{opacity:0;transform:translateY(-7px)}}
-
-.job{background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:15px 17px;margin-bottom:13px;animation:jobIn .3s ease;transition:height .35s ease,opacity .3s,padding .35s ease,margin .35s ease,border-color .35s}
-
-.jhead{display:flex;gap:13px;align-items:center}
-
-.jthumb{width:92px;aspect-ratio:16/9;object-fit:cover;border-radius:7px;border:1px solid var(--line);background:var(--bg2);flex:none}
-
-.jinfo{flex:1;min-width:0}
-
-.jtitle{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-
-.jmeta{font:400 11.5px var(--mono);color:var(--text3);direction:ltr;text-align:right;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-
-.jctl{display:flex;gap:7px;flex:none}
-
-.jbtn{width:33px;height:33px;border:1px solid var(--line);border-radius:9px;display:grid;place-items:center;color:var(--text2);transition:.15s}
-
-.jbtn:hover{color:var(--text);border-color:var(--line2);background:var(--surface2)}
-
-.jbtn-x:hover{color:var(--accent);border-color:var(--accent)}
-
-.pbar{height:11px;border-radius:4px;background:var(--bg2);border:1px solid var(--line);position:relative;overflow:hidden;margin:13px 0 4px}
-
-.pfill{position:absolute;top:0;bottom:0;inset-inline-start:0;width:0;background:var(--accent)}
-
-.pfill.ok{background:var(--ok)}
-
-.pfill.off{background:var(--line2)}
-
-.pbar.celled::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 9px,var(--bg) 9px 11px)}
-
-.pfill::after{content:"";position:absolute;top:0;bottom:0;inset-inline-end:0;width:2px;background:rgba(255,255,255,.55)}
-
-.pfill.off::after{display:none}
-
-.pbar.indet .pfill{width:34%!important;animation:indet 1.15s ease-in-out infinite alternate}
-
-@keyframes indet{from{transform:translateX(0)}to{transform:translateX(-194%)}}
-
-.jstats{display:flex;gap:26px;flex-wrap:wrap;margin-top:8px}
-
-.jst{min-width:86px}
-
-.jst>span{display:block;font-size:10.5px;color:var(--text3);margin-bottom:2px}
-
-.jst>b{font:500 13px var(--mono);font-weight:500;direction:ltr;unicode-bidi:isolate;display:block}
-
-.jstage{font-family:"IBM Plex Sans Arabic";direction:rtl;font-size:12.5px;font-weight:600;color:var(--text2)}
-
-.spark{display:block;width:86px;height:24px;margin-top:3px}
-
-.empty{padding:52px 20px;text-align:center;color:var(--text3)}
-
-.empty .ic{width:40px;height:40px;stroke-width:1.3;opacity:.55;margin-bottom:12px}
-
-.empty p{font-size:13px;line-height:1.9}
-
-.empty p b{color:var(--text2);font-weight:600}
-
-/* ===== الجانبي ===== */
-
-.side{position:sticky;top:82px}
-
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-
-.p-sec{padding:18px 20px}
-
-.p-sec + .p-sec{border-top:1px solid var(--line)}
-
-.p-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
-
-.p-head h3{font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
-
-.p-head h3 .ic{color:var(--accent);width:15px;height:15px}
-
-.mon-lab{font-size:11px;color:var(--text3);margin-bottom:2px}
-
-.mon-speed{font:600 34px/1.15 var(--mono);letter-spacing:-1px;direction:ltr;text-align:right}
-
-.mon-canvas{display:block;width:100%;height:64px;margin-top:10px}
-
-.mrow{display:flex;justify-content:space-between;align-items:center;padding:7.5px 0;border-bottom:1px dashed var(--line);font-size:12.5px}
-
-.mrow:last-child{border-bottom:0}
-
-.mrow span{color:var(--text2)}
-
-.mrow b{font:500 13px var(--mono);font-weight:500;direction:ltr;unicode-bidi:isolate}
-
-.mrow b.acc{color:var(--accent)}
-
-/* السجل */
-
-.hfilters{display:flex;gap:5px}
-
-.hfilters .chip{padding:3.5px 10px;font-size:11px}
-
-.hsearch{position:relative;margin-bottom:6px}
-
-.hsearch input{width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:8px 32px 8px 12px;font-size:12.5px;outline:0}
-
-.hsearch input:focus{border-color:var(--accent)}
-
-.hsearch .ic{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--text3);width:14px;height:14px}
-
-.hlist{max-height:340px;overflow-y:auto;margin:0 -8px;padding:0 8px}
-
-.hrow{cursor:pointer;display:flex;gap:10px;align-items:center;padding:10px 2px;border-bottom:1px solid var(--line)}
-
-.hrow:last-child{border-bottom:0}
-
-.st{width:7px;height:7px;border-radius:50%;flex:none}
-
-.st.done{background:var(--ok)}.st.cancelled{background:var(--text3)}
-
-.hthumb{width:58px;aspect-ratio:16/9;object-fit:cover;border-radius:5px;border:1px solid var(--line);background:var(--bg2);flex:none}
-
-.hcol{flex:1;min-width:0}
-
-.htitle{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-
-.hmeta{font:400 10.5px var(--mono);color:var(--text3);direction:ltr;text-align:right;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-
-.hact{display:flex;gap:4px;opacity:0.85;transition:.15s}
-
-.hrow:hover .hact{opacity:1}
-
-.hbtn{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--text3);transition:.14s}
-
-.hbtn .ic{width:13.5px;height:13.5px}
-
-.hbtn:hover{color:var(--text);background:var(--surface2)}
-
-.hbtn:hover.del{color:var(--accent)}
-
-.hempty{padding:30px 10px;text-align:center;font-size:12px;color:var(--text3)}
-
-/* ===== الفوتر ===== */
-
-.foot{border-top:1px solid var(--line);padding:24px 28px;text-align:center;font-size:12px;color:var(--text3);line-height:2}
-
-.foot .num{font-size:11px}
-
-/* ===== الدرج ===== */
-
-.backdrop{position:fixed;inset:0;background:rgba(8,6,5,.5);backdrop-filter:blur(3px);z-index:75;opacity:0;pointer-events:none;transition:opacity .3s}
-
-.backdrop.on{opacity:1;pointer-events:auto}
-
-.drawer{position:fixed;top:0;bottom:0;left:0;width:min(396px,94vw);background:var(--surface);border-inline-start:1px solid var(--line);z-index:80;transform:translateX(-104%);transition:transform .34s cubic-bezier(.22,1,.36,1);display:flex;flex-direction:column}
-
-.drawer.open{transform:none}
-
-.drawer-h{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--line)}
-
-.drawer-h h3{font-size:15px;font-weight:600;display:flex;gap:10px;align-items:center}
-
-.drawer-h h3 .ic{color:var(--accent)}
-
-.drawer-b{overflow-y:auto;padding:20px 22px 26px;flex:1}
-
-.dfield{margin-bottom:24px}
-
-.dfield>label{display:block;font-size:11.5px;color:var(--text3);margin-bottom:9px}
-
-.tin{width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:10px 13px;font-size:13.5px;outline:0;direction:ltr;text-align:left;font-family:var(--mono);font-size:12.5px;transition:border-color .15s}
-
-.tin:focus{border-color:var(--accent)}
-
-.rangewrap{display:flex;align-items:center;gap:14px}
-
-.rangewrap output{font:600 15px var(--mono);color:var(--accent);min-width:26px;text-align:center}
-
-input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:4px;border-radius:99px;background:var(--line2);outline-offset:6px}
-
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:19px;height:19px;border-radius:50%;background:var(--accent);border:3px solid var(--surface);box-shadow:0 0 0 1px var(--line2);cursor:pointer}
-
-input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--accent);border:3px solid var(--surface);box-shadow:0 0 0 1px var(--line2);cursor:pointer}
-
-.drow{display:flex;gap:7px;flex-wrap:wrap}
-
-.drow .chip{padding:7px 13px;font-size:12px}
-
-.dfoot{display:flex;gap:10px;margin-top:6px}
-
-.dbtn{flex:1 1 0;min-width:0;min-height:48px;border:1px solid var(--line);border-radius:9px;padding:11px;font-size:13px;color:var(--text2);transition:background .16s,color .16s;display:flex;align-items:center;justify-content:center;gap:8px}
-
-.dbtn:hover{color:var(--text);border-color:var(--line2)}
-
-.dbtn.warn{border-color:var(--accent);color:var(--accent)}
-
-.dbtn.warn:hover,.dbtn.warn.arm{background:var(--accent);color:#fff}
-
-/* ===== توست ===== */
-
-.toasts{position:fixed;bottom:18px;left:18px;z-index:100;display:flex;flex-direction:column;gap:10px;width:min(348px,calc(100vw - 36px))}
-
-@keyframes tin{from{opacity:0;transform:translateY(12px)}}
-
-.toast{--tc:var(--text2);background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:12px 15px;display:flex;gap:11px;align-items:flex-start;box-shadow:var(--shadow);animation:tin .3s cubic-bezier(.22,1,.36,1);position:relative;transition:opacity .25s,transform .25s}
-
-.toast::before{content:"";position:absolute;top:11px;bottom:11px;inset-inline-start:0;width:3px;border-radius:99px;background:var(--tc)}
-
-.toast .tic{color:var(--tc);margin-top:2px}
-
-.toast .tic .ic{width:17px;height:17px}
-
-.tcol{flex:1;min-width:0}
-
-.tcol b{display:block;font-size:13.5px;font-weight:600}
-
-.tcol span{display:block;font-size:12px;color:var(--text2);margin-top:2px;line-height:1.6;word-break:break-word}
-
-.toast.out{opacity:0;transform:translateY(8px)}
-
-.toast .tx{color:var(--text3);width:22px;height:22px;display:grid;place-items:center;border-radius:6px}
-
-.toast .tx:hover{color:var(--text)}
-
-/* ===== حجاب السحب ===== */
-
-.veil{position:fixed;inset:10px;border:2px dashed var(--accent);border-radius:18px;background:color-mix(in srgb,var(--bg) 82%,transparent);display:grid;place-items:center;z-index:70;opacity:0;pointer-events:none;transition:opacity .18s}
-
-.veil.on{opacity:1}
-
-.veil .vin{display:grid;gap:12px;justify-items:center;color:var(--text)}
-
-.veil .vin .ic{width:38px;height:38px;color:var(--accent)}
-
-.veil .vin b{font-size:17px}
-
-.veil .vin span{font-size:12.5px;color:var(--text2)}
-
-/* ===== استجابة ===== */
-
-@media(max-width:1080px){
-
-  .layout{grid-template-columns:1fr}
-
-  .side{position:static}
-
-}
-
-@media(max-width:640px){
-
-  .wrap,.topbar-in{padding-right:16px;padding-left:16px}
-
-  .hero{flex-direction:column}
-
-  .analyze{padding:13px}
-
-  .vmeta{flex-direction:column}
-
-  .thumbnail{width:100%}
-
-  .qrow{grid-template-columns:20px 64px 1fr;grid-auto-rows:auto}
-
-  .qrow .qsize{grid-column:2/4}
-
-  .qrow .qbadges{display:none}
-
-  .brand-text span{display:none}
-
-  .live-pill{display:none}
-
-}
-
-</style>
-
+<link rel="stylesheet" href="/static/css/majra.css">
 </head>
-
 <body>
-
-
-
-<!-- مكتبة الأيقونات (SVG sprite مرسوم يدويًا) -->
-
-<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
-
-  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/></symbol>
-  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11m0 0 4.5-4.5M12 15 7.5 10.5M4.5 19.5h15"/></symbol>
-
-  <symbol id="i-paste" viewBox="0 0 24 24"><path d="M9.5 4.5H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6.5a2 2 0 0 0-2-2h-2.5"/><rect x="9" y="2.5" width="6" height="4" rx="1.2"/><path d="M9.5 11.5h5M9.5 15h3"/></symbol>
-
-  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
-
-  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
-
-  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/></symbol>
-
-  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></symbol>
-
-  <symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 7h8.4M17.4 7H20M4 12h2.4M11.4 12H20M4 17h10.4M19.4 17h.6"/><circle cx="14.8" cy="7" r="2.2"/><circle cx="8.8" cy="12" r="2.2"/><circle cx="16.8" cy="17" r="2.2"/></symbol>
-
-  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5.5v13M15 5.5v13"/></symbol>
-
-  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5 18.5 12 8 18.5z"/></symbol>
-
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></symbol>
-
-  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.9 13.5h9.2L17.5 7M10 10.5v6.5M14 10.5v6.5"/></symbol>
-
-  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/></symbol>
-
-  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M20 5v5h-5"/><path d="M20 10a8 8 0 1 1-2.4-5.7"/></symbol>
-
-  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 2.2 20.5h19.6z"/><path d="M12 10v4.5"/><path d="M12 17.4v.2"/></symbol>
-
-  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></symbol>
-
-  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10.5 13.5a5 5 0 0 0 7 0l2.8-2.8a5 5 0 0 0-7-7L11.5 5.5"/><path d="M13.5 10.5a5 5 0 0 0-7 0l-2.8 2.8a5 5 0 0 0 7 7l1.8-1.8"/></symbol>
-
-  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 17a9 9 0 1 1 16 0"/><path d="M12 13.5 15.8 9"/><path d="M12 17.2v.2"/></symbol>
-
-  <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10.5 21 8v8l-5-2.5"/></symbol>
-
-  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9.5 18V5.5l10.5-2V16"/><circle cx="6.8" cy="18" r="2.7"/><circle cx="17" cy="16" r="2.7"/></symbol>
-
-  <symbol id="i-layers" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="13" height="13" rx="2.5"/><path d="M7.5 20.5h11a2 2 0 0 0 2-2v-11"/><path d="M7 10.5 12 7l5 3.5"/></symbol>
-
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 64 64"><path d="M12 44c8-22 17-30 25-18s12 8 19-12" fill="none" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 14h12v12" fill="none" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 13.5a7.8 7.8 0 0 0 0-3l1.7-1.3-1.9-3.3-2 .8a7.6 7.6 0 0 0-2.6-1.5L14.2 3h-4.4l-.4 2.2a7.6 7.6 0 0 0-2.6 1.5l-2-.8-1.9 3.3 1.7 1.3a7.8 7.8 0 0 0 0 3l-1.7 1.3 1.9 3.3 2-.8a7.6 7.6 0 0 0 2.6 1.5l.4 2.2h4.4l.4-2.2a7.6 7.6 0 0 0 2.6-1.5l2 .8 1.9-3.3-1.7-1.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.5 1.5M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.5-1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v11m0 0 4.2-4.2M12 14.5 7.8 10.3M4 17.5v1.7A1.8 1.8 0 0 0 5.8 21h12.4a1.8 1.8 0 0 0 1.8-1.8v-1.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12 8 5.2Z" fill="currentColor"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2 2 0 0 1 5 5.5h4l2 2h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.8 2.8 19.5h18.4L12 3.8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9.5v4.2M12 16.6v.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5.2M12 7.7v.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-engine" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v3h-2v6h2v3h-4l-1-2H9l-1 2H4v-3h2v-6H4V8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.5 10.5h5v3h-5z" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 5.7v5.5c0 4.5 3 8 7 9.8 4-1.8 7-5.3 7-9.8V5.7L12 3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m9 12 2.2 2.2L15.2 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M9.5 4.5a1.8 1.8 0 1 1 3.6 0V6h3a1.5 1.5 0 0 1 1.5 1.5v3h1.4a1.8 1.8 0 1 1 0 3.6h-1.4V18a1.5 1.5 0 0 1-1.5 1.5h-3.3v1.4a1.8 1.8 0 1 1-3.6 0v-1.4H5.9A1.5 1.5 0 0 1 4.4 18v-3.3h1.4a1.8 1.8 0 1 0 0-3.6H4.4V7.5A1.5 1.5 0 0 1 5.9 6h3.6V4.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.2V12l3.2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.2h9l1-12.2M10 10.5v5.5M14 10.5v5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.2L4 8.5M4 4.5v4h4M4 13a8 8 0 0 0 14.3 4.2L20 15.5M20 19.5v-4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2.8 14 9l6.2 2-6.2 2L12 19.2 10 13l-6.2-2L10 9l2-6.2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs>
 </svg>
 
-
-
-<!-- حجاب السحب والإفلات -->
-
-<div class="veil" id="veil">
-
-  <div class="vin">
-
-    <svg class="ic"><use href="#i-link"/></svg>
-
-    <b>أفلت الرابط هنا</b>
-
-    <span>سنحلّله فورًا ونجهّز خيارات التحميل</span>
-
-  </div>
-
+<div class="ambient" aria-hidden="true">
+  <div class="orb orb-a"></div>
+  <div class="orb orb-b"></div>
+  <div class="orb orb-c"></div>
 </div>
-
-
-
-<!-- الهيدر -->
 
 <header class="topbar">
-
-  <div class="topbar-in">
-
+  <div class="topbar-inner">
     <div class="brand">
-
-      <span class="brand-mark"><svg class="ic"><use href="#i-dl"/></svg></span>
-
+      <span class="brand-mark"><svg class="ic"><use href="#i-logo"/></svg></span>
       <div class="brand-text">
-
-        <strong>مَجْرَى</strong>
-
-        <span class="brand-tag">v3.8.0</span>
-
+        <b>مَجْرَى</b>
+        <span>استوديو الوسائط</span>
       </div>
-
+      <span class="pill version-pill">v3.9.0</span>
     </div>
-
-    <div class="header-side">
-
-      <div class="live-pill"><span class="dot" id="hdrDot"></span><span id="hdrState">جاهز</span></div>
-
-      <button class="iconbtn" id="btnTheme" title="تبديل المظهر"><svg class="ic"><use href="#i-sun"/></svg></button>
-
-      <button class="iconbtn" id="btnSettings" title="الإعدادات"><svg class="ic"><use href="#i-tune"/></svg></button>
-
+    <div class="topbar-actions">
+      <div class="live-chip" id="hdrChip" title="حالة المحرك">
+        <span class="dot" id="hdrDot"></span>
+        <span id="hdrState">جاهز</span>
+      </div>
+      <button class="icon-btn" id="btnEngineTop" title="محرك yt-dlp">
+        <svg class="ic"><use href="#i-engine"/></svg>
+        <span class="engine-tag" id="engineTopVer">…</span>
+      </button>
+      <button class="icon-btn" id="btnTheme" title="تبديل المظهر">
+        <svg class="ic"><use href="#i-sun"/></svg>
+      </button>
+      <button class="btn btn-ghost" id="btnSettings">
+        <svg class="ic"><use href="#i-settings"/></svg>
+        <span>الإعدادات</span>
+      </button>
     </div>
-
   </div>
-
 </header>
 
+<main class="shell">
+  <section class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow"><svg class="ic"><use href="#i-spark"/></svg> تحميل ذكي بدون تسجيل دخول</span>
+      <h1>حوّل أي رابط إلى ملفك المفضّل.</h1>
+      <p>يوتيوب، تيك توك، إنستغرام، X — جودات حتى 8K، صوت نقي، قص دقيق، وسرعة تنزيل تتكيّف تلقائيًا.</p>
+    </div>
+    <div class="stats-ribbon">
+      <div class="stat-card">
+        <span class="stat-label"><i class="stat-dot accent"></i>نشط</span>
+        <b id="mActive">0</b>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label"><i class="stat-dot amber"></i>بالانتظار</span>
+        <b id="mQueued">0</b>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label"><i class="stat-dot green"></i>مكتمل</span>
+        <b id="mDone">0</b>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label"><i class="stat-dot cyan"></i>الحجم</span>
+        <b id="mBytes">0 B</b>
+      </div>
+      <div class="stat-card speed-card">
+        <span class="stat-label"><i class="stat-dot rose"></i>السرعة</span>
+        <b id="monSpeed" class="num">0 KB/s</b>
+        <canvas id="monCanvas" class="spark"></canvas>
+      </div>
+    </div>
+  </section>
 
-
-<main class="wrap">
-
-  <div class="layout">
-
-
-
-    <!-- العمود الرئيسي -->
-
-    <div class="col-main">
-
-
-
-      <!-- 01 الرابط -->
-
-      <section class="sec" id="secInput">
-
-        <div class="sec-head"><span class="sec-no num">01</span><h2>حلّل الرابط</h2><span class="sec-line"></span></div>
-
-        <div class="hero" id="hero">
-
-          <button class="paste-btn" id="btnPaste"><svg class="ic s"><use href="#i-paste"/></svg>لصق</button>
-
-          <input id="urlInput" type="text" spellcheck="false" placeholder="رابط YouTube / TikTok / Instagram / X" autocomplete="off">
-
-          <button class="analyze" id="btnAnalyze"><svg class="ic s"><use href="#i-search"/></svg>تحليل</button>
-
+  <div class="workspace">
+    <div class="primary-col">
+      <section class="panel analyzer" id="analyzerPanel">
+        <div class="panel-head">
+          <div>
+            <h2><svg class="ic"><use href="#i-link"/></svg> لصق الرابط</h2>
+            <p class="hint">يدعم أكثر من رابط في نفس الوقت — كل سطر رابط مستقل.</p>
+          </div>
+          <span class="platform-tags">
+            <span class="tag yt">YouTube</span><span class="tag tt">TikTok</span>
+            <span class="tag ig">Instagram</span><span class="tag x">X</span>
+          </span>
         </div>
-
-        <div class="errline" id="inputErr"><svg class="ic s"><use href="#i-alert"/></svg><span></span></div>
-
+        <div class="url-box">
+          <textarea id="urlInput" rows="2" dir="ltr" spellcheck="false" placeholder="https://youtube.com/watch?v=…"></textarea>
+          <div class="url-actions">
+            <button class="btn btn-primary btn-lg" id="btnAnalyze">
+              <svg class="ic"><use href="#i-spark"/></svg>
+              <span>تحليل الرابط</span>
+            </button>
+          </div>
+        </div>
+        <div class="inline-msg" id="analyzeMsg" hidden></div>
       </section>
 
-
-
-      <!-- 02 الخيارات -->
-
-      <section class="sec" id="secVideo" hidden>
-
-        <div class="sec-head"><span class="sec-no num">02</span><h2>الجودة والصيغة</h2><span class="sec-line"></span></div>
-
-        <div class="card">
-
-          <span class="corner c-tl"></span><span class="corner c-tr"></span><span class="corner c-bl"></span><span class="corner c-br"></span>
-
-          <button class="iconbtn card-x" id="btnCloseCard" title="إغلاق"><svg class="ic s"><use href="#i-x"/></svg></button>
-
-
-
-          <div class="vmeta">
-
-            <div class="thumbnail">
-
-              <img id="vThumb" alt="">
-
-              <span class="thdur num" id="vDur">0:00</span>
-
-              <a class="thov" id="vOpen" href="#" target="_blank" rel="noopener"><svg class="ic s"><use href="#i-play"/></svg>فتح في المنصة</a>
-
-            </div>
-
-            <div class="vinfo">
-
-              <h3 id="vTitle">—</h3>
-
-              <div class="vsub" id="vSub">—</div>
-
-              <div class="vidline">
-
-                <span id="vIdline">—</span>
-
-                <span class="real-tag" id="vReal" hidden><i></i>تم جلب العنوان الفعلي</span>
-
-              </div>
-
-            </div>
-
+      <section class="panel video-card" id="secVideo" hidden>
+        <button class="card-close" id="btnCloseCard" title="إغلاق"><svg class="ic"><use href="#i-x"/></svg></button>
+        <div class="video-head">
+          <div class="thumb-wrap">
+            <img id="vThumb" alt="" src="">
+            <span class="dur-badge" id="vDur">0:00</span>
           </div>
-
-
-
-          <div class="frow">
-
-            <label for="fileName">اسم الملف</label>
-
-            <input id="fileName" spellcheck="false">
-
-            <button class="freset" id="btnNameReset" title="استعادة الاسم التلقائي"><svg class="ic s"><use href="#i-redo"/></svg></button>
-
+          <div class="video-info">
+            <div class="video-badges"><span class="tag accent-tag" id="vPlatform">YouTube</span><span class="tag ghost-tag" id="vAge">—</span></div>
+            <h2 id="vTitle">—</h2>
+            <p class="video-channel" id="vChannel">—</p>
+            <div class="video-meta">
+              <span><svg class="ic"><use href="#i-play"/></svg><b id="vViews">0</b> مشاهدة</span>
+              <a id="vOpen" target="_blank" rel="noopener noreferrer" class="video-link">
+                <svg class="ic"><use href="#i-external"/></svg> فتح في المنصة
+              </a>
+            </div>
           </div>
+        </div>
 
-
-
+        <div class="card-section">
           <div class="seg" id="modeSeg">
-
-            <button data-mode="av" class="on"><svg class="ic s"><use href="#i-layers"/></svg>فيديو + صوت</button>
-
-            <button data-mode="v"><svg class="ic s"><use href="#i-video"/></svg>فيديو فقط</button>
-
-            <button data-mode="a"><svg class="ic s"><use href="#i-music"/></svg>صوت فقط</button>
-
+            <button data-mode="av" class="on">فيديو + صوت</button>
+            <button data-mode="v">فيديو فقط</button>
+            <button data-mode="a">صوت فقط</button>
           </div>
-
-
-
-          <div id="optBody"></div>
-
-          <div class="crow" id="containerRow"><span>الحاوية:</span></div>
-
-
-
-          <div class="adv">
-
-            <div class="adv-row">
-
-              <span>الترجمة</span>
-
-              <div class="selwrap">
-
-                <select id="subSel">
-
-                  <option value="none">بدون ترجمة</option>
-
-                  <option value="ar-e">عربية · مدمجة بالملف</option>
-
-                  <option value="ar-s">عربية · ملف SRT منفصل</option>
-
-                  <option value="en-s">إنجليزية · ملف SRT منفصل</option>
-
-                </select>
-
-                <svg class="ic"><use href="#i-play"/></svg>
-
-              </div>
-
-            </div>
-
-            <label class="adv-row" style="cursor:pointer">
-
-              <span>حفظ الصورة المصغّرة</span>
-
-              <span class="sw"><input type="checkbox" id="swThumb" checked><i></i></span>
-
-            </label>
-
-            <label class="adv-row" style="cursor:pointer">
-
-              <span>كتابة بيانات الملف (الميتاداتا)</span>
-
-              <span class="sw"><input type="checkbox" id="swMeta" checked><i></i></span>
-
-            </label>
-
-            <div class="adv-row">
-
-              <span>قص المقطع</span>
-
-              <span class="sw"><input type="checkbox" id="swTrim"><i></i></span>
-
-            </div>
-
-            <div class="trim-box" id="trimBox" hidden>
-
-              من <input id="trimFrom" placeholder="0:00"> إلى <input id="trimTo" placeholder="3:30">
-
-              <span class="trim-out" id="trimOut">—</span>
-
-            </div>
-
-          </div>
-
-
-
-          <div class="sumline num" id="sumLine">—</div>
-
-          <button class="addbtn" id="btnAdd"><svg class="ic"><use href="#i-dl"/></svg>أضف إلى قائمة التحميل</button>
-
         </div>
 
+        <div class="card-section" id="videoQualityBox">
+          <div class="section-label"><span>الجودة</span><span class="section-hint" id="qualityHint"></span></div>
+          <div class="quality-grid" id="qualityGrid"></div>
+        </div>
+
+        <div class="card-section" id="audioBox" hidden>
+          <div class="section-label"><span>صيغة الصوت</span><span class="section-hint">MP3 / M4A / Opus / FLAC / WAV</span></div>
+          <div class="audio-grid" id="audioGrid"></div>
+        </div>
+
+        <div class="card-section two-col">
+          <div id="containerBox">
+            <div class="section-label"><span>الحاوية</span></div>
+            <div class="chip-row" id="containerRow"></div>
+          </div>
+          <div>
+            <div class="section-label"><span>الترجمة</span></div>
+            <select id="subsSelect" class="select">
+              <option value="none">بدون ترجمة</option>
+              <option value="ar-e">عربية · مدمجة بالملف</option>
+              <option value="ar-s">عربية · ملف SRT منفصل</option>
+              <option value="en-s">إنجليزية · ملف SRT منفصل</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card-section option-chips">
+          <label class="toggle-chip"><input type="checkbox" id="optThumb" checked><span>غلاف مدمج</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="optMeta" checked><span>وسوم وبيانات</span></label>
+          <label class="toggle-chip"><input type="checkbox" id="optTrim"><span>قص مقطع محدد</span></label>
+        </div>
+
+        <div class="card-section trim-box" id="trimBox" hidden>
+          <div class="trim-grid">
+            <label><span>من</span><input id="trimFrom" class="input mono" dir="ltr" value="0:00"></label>
+            <label><span>إلى</span><input id="trimTo" class="input mono" dir="ltr" value="0:00"></label>
+          </div>
+          <p class="hint" id="trimHint">الصيغة: دقيقة:ثانية أو ساعة:دقيقة:ثانية. القص دقيق ويُعاد ترميزه عبر FFmpeg.</p>
+        </div>
+
+        <div class="card-section">
+          <div class="section-label"><span>اسم الملف</span><button class="link-btn" id="btnResetName" type="button">استعادة الاسم التلقائي</button></div>
+          <input id="fileName" class="input" dir="ltr" placeholder="اسم الملف">
+        </div>
+
+        <div class="card-section submit-row">
+          <div class="summary" id="sumText">—</div>
+          <button class="btn btn-primary btn-xl" id="btnAdd">
+            <svg class="ic"><use href="#i-download"/></svg>
+            <span id="btnAddText">ابدأ التحميل</span>
+          </button>
+        </div>
       </section>
 
-
-
-      <!-- 03 التحميلات -->
-
-      <section class="sec" id="secJobs">
-
-        <div class="sec-head"><span class="sec-no num">03</span><h2>التحميلات النشطة</h2><span class="sec-line"></span></div>
-
-        <div id="jobsList"></div>
-
+      <section class="panel jobs">
+        <div class="panel-head">
+          <div>
+            <h2><svg class="ic"><use href="#i-download"/></svg> قيد التنزيل</h2>
+            <p class="hint" id="jobsHint">لا توجد مهام نشطة الآن</p>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="btnOpenDownloads">
+            <svg class="ic"><use href="#i-folder"/></svg><span>مجلد التحميلات</span>
+          </button>
+        </div>
+        <div class="jobs-list" id="jobsList"></div>
         <div class="empty" id="jobsEmpty">
-
-          <svg class="ic"><use href="#i-dl"/></svg>
-
-          <p>لا توجد تحميلات نشطة<br><b>الصق رابطًا في الأعلى</b> — أو اسحبه وأفلته في أي مكان بالصفحة</p>
-
+          <span class="empty-ico"><svg class="ic"><use href="#i-download"/></svg></span>
+          <b>جاهز لبدء التحميل</b>
+          <span>الصق رابطًا في الأعلى وسيظهر هنا مباشرة مع تقدم التنزيل والسرعة والوقت المتبقي.</span>
         </div>
-
       </section>
-
     </div>
 
-
-
-    <!-- الجانبي -->
-
-    <aside class="side">
-
-      <div class="panel">
-
-        <div class="p-sec">
-
-          <div class="p-head"><h3><svg class="ic"><use href="#i-gauge"/></svg>لوحة المراقبة</h3></div>
-
-          <div class="mon-lab">سرعة التحميل الإجمالية الآن</div>
-
-          <div class="mon-speed num" id="monSpeed">0 KB/s</div>
-
-          <canvas class="mon-canvas" id="monCanvas"></canvas>
-
-          <div style="margin-top:12px">
-
-            <div class="mrow"><span>نشطة الآن</span><b class="acc num" id="mActive">0</b></div>
-
-            <div class="mrow"><span>في الانتظار</span><b class="num" id="mQueued">0</b></div>
-
-            <div class="mrow"><span>مكتملة هذه الجلسة</span><b class="num" id="mDone">0</b></div>
-
-            <div class="mrow"><span>حجم ما نُزّل</span><b class="num" id="mBytes">0 B</b></div>
-
-          </div>
-
-          <button id="btnOpenDownloads" style="margin-top:14px;display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 14px;width:100%;border-radius:8px;background:var(--surface2);border:1px solid var(--line2);color:var(--text);font-weight:500;font-size:13px;cursor:pointer;transition:all .15s" onmouseover="this.style.background='var(--line)'" onmouseout="this.style.background='var(--surface2)'">
-            <svg class="ic s"><use href="#i-folder"/></svg>
-            <span>فتح مجلد التحميلات</span>
-          </button>
-
+    <aside class="side-col">
+      <section class="panel monitor">
+        <div class="panel-head compact">
+          <h2><svg class="ic"><use href="#i-spark"/></svg> المراقبة الحية</h2>
+          <span class="mono muted" id="monUpdated">—</span>
         </div>
-
-        <div class="p-sec">
-
-          <div class="p-head"><h3><svg class="ic"><use href="#i-copy"/></svg>سجل التحميل</h3>
-
-            <div class="hfilters" id="histFilters">
-
-              <button class="chip on" data-f="all">الكل</button>
-
-              <button class="chip" data-f="done">مكتمل</button>
-
-              <button class="chip" data-f="cancelled">ملغى</button>
-
-            </div>
-
-          </div>
-
-          <div class="hsearch">
-
-            <input id="histSearch" placeholder="ابحث في السجل…" autocomplete="off">
-
-            <svg class="ic"><use href="#i-search"/></svg>
-
-          </div>
-
-          <div class="hlist" id="histList"></div>
-
-          <div class="hempty" id="histEmpty">لا يوجد شيء في السجل بعد</div>
-
+        <div class="speed-panel">
+          <span>السرعة اللحظية</span>
+          <b id="monSpeedBig" class="num">0 KB/s</b>
         </div>
+        <div class="mini-stats">
+          <div><span>نشط</span><b id="monActive">0</b></div>
+          <div><span>منتظر</span><b id="monQueued">0</b></div>
+          <div><span>مكتمل</span><b id="monDone">0</b></div>
+        </div>
+      </section>
 
-      </div>
-
+      <section class="panel history">
+        <div class="panel-head compact">
+          <h2><svg class="ic"><use href="#i-clock"/></svg> المكتبة والسجل</h2>
+          <span class="mono muted" id="histCount">0</span>
+        </div>
+        <div class="history-tools">
+          <div class="search-box">
+            <input id="histSearch" class="input" placeholder="ابحث بالعنوان أو الملف…">
+          </div>
+          <div class="chip-row" id="histFilters">
+            <button class="chip on" data-f="all">الكل</button>
+            <button class="chip" data-f="done">مكتمل</button>
+            <button class="chip" data-f="error">فشل</button>
+            <button class="chip" data-f="cancelled">ملغى</button>
+          </div>
+        </div>
+        <div class="hist-list" id="histList"></div>
+        <div class="empty small" id="histEmpty" hidden>
+          <b>لا يوجد شيء في السجل بعد</b>
+          <span>ستظهر الملفات المكتملة هنا لتشغيلها أو مشاركتها مجددًا.</span>
+        </div>
+      </section>
     </aside>
-
   </div>
 
+  <footer class="footer">
+    <span>مَجْرَى v3.9.0 — مبني للمسرعة والخصوصية. كل شيء يعمل محليًا على جهازك.</span>
+    <span class="footer-dot"></span>
+    <span>تحديثات موقّعة تشفيريًا</span>
+  </footer>
 </main>
 
+<div id="backdrop" class="backdrop"></div>
 
-
-<footer class="foot">
-
-  مَجْرَى — استوديو التنزيل الفائق والسريع.<br>
-
-  اختصارات: <span class="num">/</span> للتركيز على الحقل · <span class="num">Ctrl+V</span> للتحليل المباشر · <span class="num">Esc</span> للإعدادات
-
-</footer>
-
-
-
-<!-- الإعدادات -->
-
-<div class="backdrop" id="backdrop"></div>
-
-<aside class="drawer" id="drawer">
-
-  <div class="drawer-h">
-
-    <h3><svg class="ic"><use href="#i-tune"/></svg>الإعدادات</h3>
-
-    <button class="iconbtn" id="btnCloseDrawer"><svg class="ic s"><use href="#i-x"/></svg></button>
-
+<aside id="drawer" class="drawer" aria-label="الإعدادات">
+  <div class="drawer-head">
+    <div>
+      <h2>الإعدادات</h2>
+      <p class="hint">كل شيء يُحفظ محليًا</p>
+    </div>
+    <button class="icon-btn" id="btnCloseDrawer" title="إغلاق"><svg class="ic"><use href="#i-x"/></svg></button>
   </div>
+  <div class="drawer-body">
 
-  <div class="drawer-b">
-
-    <div class="dfield">
-
-      <label>مسار الحفظ الافتراضي</label>
-
-      <input class="tin" id="setPath" spellcheck="false">
-
-    </div>
-
-    <div class="dfield">
-
-      <label>الحد الأقصى للتحميلات المتزامنة</label>
-
-      <div class="rangewrap">
-
-        <input type="range" id="setMax" min="1" max="6" step="1">
-
-        <output id="setMaxVal">3</output>
-
+    <section class="drawer-section">
+      <h3><svg class="ic"><use href="#i-folder"/></svg> الحفظ والسرعة</h3>
+      <label class="field">
+        <span>مجلد الحفظ</span>
+        <input class="input" id="setPath" dir="ltr" spellcheck="false">
+      </label>
+      <div class="field">
+        <div class="field-line"><span>أقصى عدد تحميلات متزامنة</span><b id="setMaxVal" class="mono">3</b></div>
+        <input type="range" id="setMax" min="1" max="6" step="1" class="range">
       </div>
-
-    </div>
-
-    <div class="dfield">
-
-      <label>تحديد السرعة الإجمالي (يُقسَّم على النشِطة)</label>
-
-      <div class="drow" id="limitChips">
-
-        <button class="chip on" data-v="0">بلا حد</button>
-
-        <button class="chip" data-v="2">2 MB/s</button>
-
-        <button class="chip" data-v="5">5 MB/s</button>
-
-        <button class="chip" data-v="10">10 MB/s</button>
-
-        <button class="chip" data-v="20">20 MB/s</button>
-
+      <div class="field">
+        <span>حد السرعة</span>
+        <div class="chip-row" id="limitChips">
+          <button class="chip" data-v="0">بلا حد</button>
+          <button class="chip" data-v="2">2 MB/s</button>
+          <button class="chip" data-v="5">5 MB/s</button>
+          <button class="chip" data-v="10">10 MB/s</button>
+          <button class="chip" data-v="25">25 MB/s</button>
+        </div>
       </div>
+    </section>
 
-    </div>
-
-    <div class="dfield">
-
-      <label>عند اكتمال التحميل</label>
-
-      <div class="drow" id="notifyChips">
-
-        <button class="chip on" data-v="sound">إشعار + نغمة</button>
-
-        <button class="chip" data-v="notify">إشعار فقط</button>
-
-        <button class="chip" data-v="silent">صامت</button>
-
+    <section class="drawer-section">
+      <h3><svg class="ic"><use href="#i-spark"/></svg> الإشعارات</h3>
+      <div class="field">
+        <span>عند اكتمال التحميل</span>
+        <div class="chip-row" id="notifyChips">
+          <button class="chip" data-v="sound">إشعار + نغمة</button>
+          <button class="chip" data-v="notify">إشعار فقط</button>
+          <button class="chip" data-v="silent">صامت</button>
+        </div>
       </div>
-
-    </div>
-
-    <div class="dfield">
-
-      <label>متفرقات</label>
-
-      <div class="adv-row" style="border:1px solid var(--line);border-radius:10px;padding:12px 14px">
-
+      <label class="switch-row">
         <span>إشعارات سطح المكتب</span>
+        <input type="checkbox" id="swDesktop" class="switch">
+      </label>
+    </section>
 
-        <span class="sw"><input type="checkbox" id="swDesktop"><i></i></span>
+    <section class="drawer-section">
+      <h3><svg class="ic"><use href="#i-shield"/></svg> التحديثات والأمان</h3>
+      <label class="field">
+        <span>مستودع GitHub</span>
+        <input class="input mono" id="setRepo" dir="ltr" spellcheck="false" placeholder="m7kor/Majra">
+        <small id="setRepoNote" class="note"></small>
+      </label>
+      <label class="switch-row">
+        <span>التحديث التلقائي عند توفر إصدار جديد</span>
+        <input type="checkbox" id="swAutoCheck" class="switch">
+      </label>
+      <button class="btn btn-outline btn-block" id="btnCheckUpdate">
+        <svg class="ic"><use href="#i-refresh"/></svg><span id="txtCheckUpdate">التحقق من وجود تحديث الآن</span>
+      </button>
+      <p class="inline-msg" id="updateCheckMsg"></p>
+    </section>
 
+    <section class="drawer-section">
+      <h3><svg class="ic"><use href="#i-engine"/></svg> محرك التحميل yt-dlp</h3>
+      <div class="engine-card">
+        <div class="engine-row">
+          <span>الإصدار الحالي</span>
+          <b class="mono" id="engineVer">—</b>
+        </div>
+        <div class="engine-row">
+          <span>آخر فحص</span>
+          <span class="mono muted" id="engineChecked">—</span>
+        </div>
+        <p class="note" id="engineMsg">يُحدَّث المحرك دوريًا من PyPI بعد التحقق من البصمة، ويُطبَّق عند إعادة التشغيل.</p>
       </div>
+      <label class="switch-row">
+        <span>تحديث المحرك تلقائيًا</span>
+        <input type="checkbox" id="swAutoEngine" class="switch">
+      </label>
+      <button class="btn btn-outline btn-block" id="btnEngineUpdate">
+        <svg class="ic"><use href="#i-refresh"/></svg><span>تحديث المحرك الآن</span>
+      </button>
+    </section>
 
-    </div>
+    <section class="drawer-section">
+      <h3><svg class="ic"><use href="#i-refresh"/></svg> الفحص المسبق</h3>
+      <div class="preflight" id="preflightList"></div>
+      <button class="btn btn-ghost btn-sm btn-block" id="btnPreflight">
+        <svg class="ic"><use href="#i-refresh"/></svg><span>إعادة الفحص</span>
+      </button>
+    </section>
 
-    <div class="dfield">
-
-      <label>تحديثات التطبيق (GitHub)</label>
-
-      <div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--surface);display:flex;flex-direction:column;gap:10px">
-
-        <div style="display:flex;align-items:center;justify-content:space-between">
-
-          <span style="font-size:12.5px;color:var(--text2)">الإصدار الحالي</span>
-
-          <span class="brand-tag">v3.8.0</span>
-
-        </div>
-
-        <div>
-
-          <label style="font-size:11.5px;color:var(--text3);margin-bottom:4px;display:block">مستودع GitHub:</label>
-
-          <input class="tin" id="setRepo" placeholder="m7kor/Majra" spellcheck="false" style="font-size:12px;padding:7px 10px;height:auto;border-radius:6px;width:100%">
-
-          <small id="setRepoNote" style="display:block;margin-top:5px;font-size:10.5px;color:var(--text3);line-height:1.5">التحديثات مقبولة فقط إذا حملت بيانًا موقّعًا بمفتاح مَجْرَى الرسمي.</small>
-
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding-top:2px">
-
-          <span style="font-size:12px;color:var(--text2)">التحديث التلقائي عند توفر إصدار جديد</span>
-
-          <span class="sw"><input type="checkbox" id="swAutoCheck"><i></i></span>
-
-        </div>
-
-        <button class="chip" id="btnCheckUpdate" style="width:100%;justify-content:center;padding:8px 12px;display:flex;align-items:center;gap:6px;border-radius:7px;cursor:pointer">
-
-          <svg class="ic s"><use href="#i-redo"/></svg>
-
-          <span id="txtCheckUpdate">التحقق من وجود تحديث الآن</span>
-
+    <section class="drawer-section">
+      <h3><svg class="ic"><use href="#i-puzzle"/></svg> إضافة المتصفح</h3>
+      <p class="note">اربط إضافة Chrome أو Firefox بهذا التطبيق مرة واحدة: انسخ العنوان والرمز ثم الصقهما في نافذة الإضافة.</p>
+      <div class="pair-box">
+        <div><span>عنوان الخادم</span><code id="extUrl" class="mono" dir="ltr">—</code></div>
+        <div><span>رمز الربط</span><code id="extKey" class="mono" dir="ltr">—</code></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-outline btn-sm" id="btnCopyExt">
+          <svg class="ic"><use href="#i-copy"/></svg><span>نسخ بيانات الربط</span>
         </button>
-
-        <div id="updateCheckMsg" style="font-size:11.5px;color:var(--text3);text-align:center;line-height:1.4"></div>
-
+        <button class="btn btn-ghost btn-sm" id="btnExtRegen">
+          <svg class="ic"><use href="#i-refresh"/></svg><span>رمز جديد</span>
+        </button>
       </div>
+    </section>
 
-    </div>
-
-    <div class="dfoot">
-
-      <button class="dbtn warn" id="btnClearHist"><svg class="ic s"><use href="#i-trash"/></svg><span>مسح السجل</span></button>
-
-      <button class="dbtn" id="btnReset"><svg class="ic s"><use href="#i-redo"/></svg>استعادة الافتراضي</button>
-
-    </div>
-
+    <section class="drawer-section">
+      <h3><svg class="ic"><use href="#i-alert"/></svg> منطقة الخطر</h3>
+      <div class="btn-row">
+        <button class="btn btn-danger-outline btn-sm" id="btnClearHist">
+          <svg class="ic"><use href="#i-trash"/></svg><span>مسح السجل</span>
+        </button>
+        <button class="btn btn-ghost btn-sm" id="btnReset">
+          <svg class="ic"><use href="#i-refresh"/></svg><span>استعادة الافتراضي</span>
+        </button>
+      </div>
+    </section>
   </div>
-
 </aside>
 
-
-
-<div class="toasts" id="toasts"></div>
-
-<!-- نافذة التحديث من GitHub -->
-<div class="backdrop" id="updateBackdrop" style="z-index:998;display:none"></div>
-<div id="updateModal" style="display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:999;width:92%;max-width:460px;background:var(--surface);border:1px solid var(--line2);border-radius:16px;box-shadow:var(--shadow);padding:24px;flex-direction:column;gap:16px">
-  <div style="display:flex;align-items:center;justify-content:space-between">
-    <div style="display:flex;align-items:center;gap:10px">
-      <div style="width:38px;height:38px;border-radius:10px;background:var(--accentDim);color:var(--accent);display:grid;place-items:center;flex:none">
-        <svg class="ic"><use href="#i-dl"/></svg>
-      </div>
+<div class="modal-wrap" id="updateModal" hidden>
+  <div class="modal-backdrop" id="updateBackdrop"></div>
+  <div class="modal">
+    <div class="modal-head">
       <div>
-        <div style="font-weight:700;font-size:16px" id="updTitle">يتوفر تحديث جديد!</div>
-        <div style="font-size:12px;color:var(--text3)">الإصدار الجديد: <b id="updVer" style="color:var(--accent)">-</b></div>
+        <span class="pill accent-pill" id="updVer">v</span>
+        <h2 id="updTitle">تحديث جديد</h2>
       </div>
+      <button class="icon-btn" id="btnCloseUpdateModal"><svg class="ic"><use href="#i-x"/></svg></button>
     </div>
-    <button class="iconbtn" id="btnCloseUpdateModal" style="width:32px;height:32px"><svg class="ic s"><use href="#i-x"/></svg></button>
-  </div>
-  
-  <div style="font-size:12px;color:var(--text2);line-height:1.6;max-height:140px;overflow-y:auto;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;white-space:pre-wrap" id="updNotes"></div>
-  
-  <div id="updProgressBox" style="display:none;flex-direction:column;gap:6px">
-    <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text2)">
-      <span id="updProgLabel">جارٍ تنزيل التحديث...</span>
-      <span id="updProgPct" class="num">0%</span>
+    <p class="modal-body" id="updNotes"></p>
+    <div class="upd-progress" id="updProgressBox" hidden>
+      <div class="progress-line"><span id="updProgLabel">جارٍ التحميل…</span><b id="updProgPct">0%</b></div>
+      <div class="bar"><i id="updProgBar"></i></div>
     </div>
-    <div class="pbar" style="height:6px;border-radius:3px;background:var(--line);overflow:hidden">
-      <div id="updProgBar" style="width:0%;height:100%;background:var(--accent);transition:width .2s"></div>
+    <div class="modal-actions">
+      <a class="btn btn-ghost" id="btnGithubRelease" target="_blank" rel="noopener noreferrer">صفحة الإصدارات</a>
+      <button class="btn btn-primary" id="btnApplyUpdate">
+        <svg class="ic"><use href="#i-download"/></svg><span id="btnApplyUpdateText">تثبيت التحديث</span>
+      </button>
     </div>
-  </div>
-
-  <div style="display:flex;gap:10px;margin-top:4px">
-    <button id="btnApplyUpdate" style="flex:1;background:var(--accent);color:#fff;border-radius:8px;padding:10px 14px;font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;border:none;cursor:pointer">
-      <svg class="ic s"><use href="#i-dl"/></svg>
-      <span id="btnApplyUpdateText">تحديث وتثبيت تلقائي</span>
-    </button>
-    <a id="btnGithubRelease" href="#" target="_blank" style="display:flex;align-items:center;justify-content:center;padding:10px 14px;background:var(--surface2);border:1px solid var(--line);border-radius:8px;color:var(--text2);font-size:13px;text-decoration:none" title="فتح صفحة الإصدار على GitHub">
-      <svg class="ic s"><use href="#i-link"/></svg>
-    </a>
   </div>
 </div>
 
-
-
-<script>
-
-/* ============================================================
-
-   مَجْرَى — تنزيل الفيديو من YouTube وTikTok وInstagram
-
-============================================================ */
-
-'use strict';
-
-/* Per-session API token (injected by the local server) is attached to every
-   fetch call; state-changing requests are rejected without it. */
-window.MAJRA_TOKEN=(document.querySelector('meta[name="majra-token"]')||{}).content||'';
-(function(){
- const nativeFetch=window.fetch.bind(window);
- window.fetch=(url,opts)=>{
-  opts=Object.assign({},opts||{});
-  const headers=new Headers(opts.headers||{});
-  if(window.MAJRA_TOKEN)headers.set('X-Majra-Token',window.MAJRA_TOKEN);
-  opts.headers=headers;
-  return nativeFetch(url,opts);
- };
-})();
-
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-
-const ic=(n,c='')=>`<svg class="ic ${c}"><use href="#i-${n}"/></svg>`;
-
-const getVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-
-
-
-window.THUMB_FALLBACK='data:image/svg+xml;utf8,'+encodeURIComponent(
-
-'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#242220"/><path d="M140 70l38 20-38 20z" fill="none" stroke="#5a544c" stroke-width="3" stroke-linejoin="round"/><text x="160" y="155" font-family="monospace" font-size="12" fill="#5a544c" text-anchor="middle">no preview</text></svg>');
-
-
-
-/* ---------- أدوات تنسيق ---------- */
-
-function fmtBytes(b){if(b<1024)return b.toFixed(0)+' B';if(b<1048576)return(b/1024).toFixed(1)+' KB';if(b<1073741824)return(b/1048576).toFixed(1)+' MB';return(b/1073741824).toFixed(2)+' GB'}
-
-function fmtDur(s){s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')}
-
-function fmtSpeed(b){if(!b||b<=0)return'0 KB/s';const mb=b/(1024*1024);if(mb<0.1){const kb=b/1024;return(kb<10?kb.toFixed(1):Math.round(kb))+' KB/s'}return(mb<10?mb.toFixed(2):mb.toFixed(1))+' MB/s'}
-
-function fmtViews(v){return v>=1e9?(v/1e9).toFixed(1)+'B':v>=1e6?(v/1e6).toFixed(1)+'M':v>=1e3?Math.round(v/1e3)+'K':v}
-
-function parseT(s){if(s==null)return NaN;s=String(s).trim();if(!s)return NaN;const p=s.split(':').map(Number);if(p.some(isNaN)||p.length>3||p.length<1)return NaN;if(p.length===1)return p[0];if(p.length===2)return p[0]*60+p[1];return p[0]*3600+p[1]*60+p[2]}
-
-function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-
-function hashStr(s){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return h}
-
-let _uid=0;const uid=()=>'j'+(++_uid)+'-'+Date.now().toString(36);
-
-function store(k,v){try{localStorage.setItem('majra.'+k,JSON.stringify(v))}catch(e){console.error("POLL ERROR:", e)}}
-
-function load(k,d){try{const v=localStorage.getItem('majra.'+k);return v?JSON.parse(v):d}catch(e){return d}}
-
-
-
-/* ---------- بيانات الجودات ---------- */
-
-const VIDEO_Q=[
-
- {id:'4320p',label:'4320p',name:'8K فائقة الوضوح',fps:60,codec:'AV1',mbps:42,hdr:true,best:true},
-
- {id:'2160p',label:'2160p',name:'4K فائقة الوضوح',fps:60,codec:'VP9',mbps:17,hdr:true},
-
- {id:'1440p',label:'1440p',name:'QHD',fps:60,codec:'VP9',mbps:9},
-
- {id:'1080p60',label:'1080p',name:'Full HD',fps:60,codec:'VP9',mbps:5.5},
-
- {id:'1080p',label:'1080p',name:'Full HD',fps:30,codec:'H.264',mbps:3.8,compat:true},
-
- {id:'720p60',label:'720p',name:'HD',fps:60,codec:'VP9',mbps:2.6},
-
- {id:'720p',label:'720p',name:'HD',fps:30,codec:'H.264',mbps:1.9},
-
- {id:'480p',label:'480p',name:'SD',fps:30,codec:'H.264',mbps:0.9},
-
- {id:'360p',label:'360p',name:'SD',fps:30,codec:'H.264',mbps:0.55}
-
-];
-
-const AUDIO_F=[
-
- {id:'opus160',res:'160k',label:'Opus',note:'أعلى جودة متاحة',ext:'opus',kbps:160},
-
- {id:'m4a128',res:'128k',label:'M4A · AAC',note:'صوت AAC متوافق',ext:'m4a',kbps:128},
-
- {id:'mp3320',res:'320k',label:'MP3',note:'توافق واسع مع كل الأجهزة',ext:'mp3',kbps:320},
-
- {id:'mp3192',res:'192k',label:'MP3',note:'حجم أقل بجودة جيدة',ext:'mp3',kbps:192},
-
- {id:'flac',res:'FLAC',label:'FLAC',note:'بدون فقد · تحويل من المصدر',ext:'flac',kbps:850}
-
-];
-
-const CONTAINERS=[{id:'mp4',note:'الأكثر توافقًا'},{id:'mkv',note:'يدعم كل الترميزات'},{id:'webm',note:'VP9 / Opus'}];
-
-const SUBS_EXTRA={'none':0,'ar-e':26000,'ar-s':15000,'en-s':14000};
-
-
-
-/* ---------- التوست ---------- */
-
-const toastsEl=$('#toasts');
-
-function toast(type,title,msg){
-
- const colors={ok:'--ok',warn:'--warn',err:'--accent',info:'--text2'};
-
- const icons={ok:'check',warn:'alert',err:'alert',info:'info'};
-
- const el=document.createElement('div');el.className='toast';
-
- el.style.setProperty('--tc',`var(${colors[type]||colors.info})`);
-
- el.innerHTML=`<span class="tic">${ic(icons[type]||'info')}</span><div class="tcol"><b>${esc(title)}</b>${msg?`<span>${esc(msg)}</span>`:''}</div><button class="tx">${ic('x','s')}</button>`;
-
- toastsEl.appendChild(el);
-
- let dead=false;const kill=()=>{if(dead)return;dead=true;el.classList.add('out');setTimeout(()=>el.remove(),260)};
-
- el.querySelector('.tx').onclick=kill;setTimeout(kill,4600);
-
-}
-
-
-
-/* ---------- الصوت والنغمات ---------- */
-
-function chime(){try{
-
- const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
-
- const ctx=chime.ctx=chime.ctx||new C();const t=ctx.currentTime;
-
- [[880,0],[1318.5,.13]].forEach(([f,d])=>{
-
-  const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=f;
-
-  g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.12,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.28);
-
-  o.connect(g);g.connect(ctx.destination);o.start(t+d);o.stop(t+d+.3);});
-
-}catch(e){console.error("POLL ERROR:", e)}}
-
-
-
-/* ---------- الإعدادات ---------- */
-
-const DEF={path:'~/Downloads/Majra',maxConcurrent:3,speedLimit:0,notify:'sound',desktop:false,githubRepo:'m7kor/Majra',autoCheckUpdate:true};
-
-let settings=Object.assign({},DEF,load('settings',{}));
-
-let settingsSave = Promise.resolve();
-function saveSettings(){
- store('settings',settings);
- const payload={path:settings.path,maxConcurrent:settings.maxConcurrent,speedLimit:settings.speedLimit,githubRepo:(settings.githubRepo||DEF.githubRepo).trim(),autoUpdate:settings.autoCheckUpdate!==false};
- settingsSave=settingsSave.catch(()=>{}).then(async()=>{
-  const res=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-  const data=await res.json();if(!res.ok)throw new Error(data.error||'تعذر حفظ الإعدادات');
- }).catch(e=>toast('err','لم تُحفظ الإعدادات',e.message));
- return settingsSave;
-}
-async function loadServerSettings(){
- try{const res=await fetch('/api/settings');if(!res.ok)throw new Error('تعذر تحميل الإعدادات');
- const srv=await res.json();Object.assign(settings,srv);
- if('autoUpdate' in srv)settings.autoCheckUpdate=srv.autoUpdate!==false;
- store('settings',settings);applySettingsUI();
- }catch(e){toast('err','الإعدادات',e.message)}
-}
-function parseMediaUrl(text){
- try{const u=new URL(text.trim());return /^https?:$/.test(u.protocol)&&['youtube.com','youtu.be','tiktok.com','instagram.com','twitter.com','x.com','fxtwitter.com','vxtwitter.com','t.co'].some(d=>u.hostname===d||u.hostname.endsWith('.'+d));}catch{return false}
-}
-
-function applySettingsUI(){
-
- $('#setPath').value=settings.path;
-
- $('#setMax').value=settings.maxConcurrent;$('#setMaxVal').textContent=settings.maxConcurrent;
-
- $$('#limitChips .chip').forEach(c=>c.classList.toggle('on',+c.dataset.v===settings.speedLimit));
-
- $$('#notifyChips .chip').forEach(c=>c.classList.toggle('on',c.dataset.v===settings.notify));
-
- $('#swDesktop').checked=settings.desktop;
-
- if($('#setRepo'))$('#setRepo').value=settings.githubRepo||'m7kor/Majra';
-
- if($('#swAutoCheck'))$('#swAutoCheck').checked=settings.autoCheckUpdate!==false;
-
- const repoNote=$('#setRepoNote');
- if(repoNote){
-  const isOfficial=(settings.githubRepo||DEF.githubRepo).trim().toLowerCase()==='m7kor/majra';
-  repoNote.textContent=isOfficial?'المستودع الرسمي — لا يُثبَّت أي تحديث إلا إذا حمل بيانًا موقّعًا بمفتاح مَجْرَى.':'مستودع مخصص: لن يُثبَّت أي تحديث إلا إذا كان بيانُه موقّعًا بالمفتاح الرسمي المضمّن في التطبيق.';
-  repoNote.style.color=isOfficial?'var(--text3)':'var(--warn)';
- }
-
-}
-
-
-
-/* ---------- الثيم ---------- */
-
-function setTheme(t){document.documentElement.dataset.theme=t;store('theme',t);
- const meta=document.getElementById('metaTheme');if(meta)meta.content=(t==='light')?'#fafafa':'#111114';
- $('#btnTheme').innerHTML=ic(t==='dark'?'sun':'moon');
-
- monFit=true;}
-
- $('#btnTheme').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
-
-setTheme(document.documentElement.dataset.theme||'dark');
-
-
-
-/* ---------- الدرج ---------- */
-
-const drawer=$('#drawer'),backdrop=$('#backdrop');
-
-function openDrawer(){drawer.classList.add('open');backdrop.classList.add('on')}
-
-function closeDrawer(){drawer.classList.remove('open');backdrop.classList.remove('on')}
-
- $('#btnSettings').onclick=openDrawer;
-
- $('#btnCloseDrawer').onclick=closeDrawer;backdrop.onclick=closeDrawer;
-
-
-
- $('#setPath').addEventListener('change',e=>{settings.path=e.target.value.trim()||DEF.path;saveSettings();toast('info','حُدّث مسار الحفظ',settings.path)});
-
- $('#setMax').addEventListener('input',e=>{settings.maxConcurrent=+e.target.value;$('#setMaxVal').textContent=e.target.value;saveSettings()});
-
- $('#limitChips').addEventListener('click',e=>{const c=e.target.closest('.chip');if(!c)return;settings.speedLimit=+c.dataset.v;$$('#limitChips .chip').forEach(x=>x.classList.toggle('on',x===c));saveSettings()});
-
- $('#notifyChips').addEventListener('click',e=>{const c=e.target.closest('.chip');if(!c)return;settings.notify=c.dataset.v;$$('#notifyChips .chip').forEach(x=>x.classList.toggle('on',x===c));saveSettings()});
-
- $('#swDesktop').addEventListener('change',e=>{
-
- if(e.target.checked){
-
-  if(!('Notification' in window)){e.target.checked=false;toast('err','غير مدعوم','متصفحك لا يدعم إشعارات سطح المكتب');return}
-
-  Notification.requestPermission().then(p=>{if(p==='granted'){settings.desktop=true;toast('ok','فُعّلت الإشعارات','ستصلك تنبيهات عند اكتمال التحميل')}else{settings.desktop=false;e.target.checked=false;toast('warn','لم يُمنح الإذن','فعّلها من إعدادات المتصفح إن رغبت لاحقًا')}saveSettings()});
-
- }else{settings.desktop=false;saveSettings()}
-
-});
-
-if($('#setRepo')) {
-  $('#setRepo').addEventListener('change', e => {
-    settings.githubRepo = e.target.value.trim() || 'm7kor/Majra';
-    saveSettings();
-    toast('info', 'تم حفظ مستودع GitHub', settings.githubRepo);
-  });
-}
-
-if($('#swAutoCheck')) {
-  $('#swAutoCheck').addEventListener('change', e => {
-    settings.autoCheckUpdate = e.target.checked;
-    saveSettings();
-  });
-}
-
-let updateData = null;
-
-async function checkUpdate(manual = false) {
-  const repo = (settings.githubRepo || 'm7kor/Majra').trim();
-  const msgEl = $('#updateCheckMsg');
-  const txtBtn = $('#txtCheckUpdate');
-
-  if (manual && txtBtn) txtBtn.textContent = 'جارٍ الفحص...';
-  if (msgEl) msgEl.textContent = 'جارٍ الاتصال بـ GitHub...';
-
-  try {
-    const res = await fetch('/api/update/check', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({repo})
-    });
-    const data = await res.json();
-
-    if (manual && txtBtn) txtBtn.textContent = 'التحقق من وجود تحديث الآن';
-
-    if (!data.ok) {
-      if (msgEl) msgEl.innerHTML = `<span style="color:var(--warn)">${esc(data.error || 'تعذر الفحص')}</span>`;
-      if (manual) toast('warn', 'تحديثات GitHub', data.error || 'تعذر الاتصال بـ GitHub');
-      return;
-    }
-
-    if (data.has_update) {
-      updateData = data;
-      const unverified = data.update_verified === false || !data.download_url;
-      if (msgEl) msgEl.innerHTML = `<span style="color:${unverified?'var(--warn)':'var(--ok)'}">${esc(unverified ? (data.message || `يتوفر إصدار ${data.latest_version} لكنه غير موقّع ولن يُثبَّت تلقائيًا`) : `يتوفر تحديث جديد موقّع: ${data.latest_version}`)}</span>`;
-      if (unverified) {
-        showUpdateModal(data);
-        if (manual) toast('warn', `إصدار ${data.latest_version} غير موقّع`, 'نزّله يدويًا من صفحة الإصدارات');
-      } else if (data.install_supported !== false && settings.autoCheckUpdate !== false) {
-        toast('info', `يتوفر تحديث جديد (${data.latest_version})`, 'سيُنزَّل ويُثبَّت تلقائيًا بعد التحقق من التوقيع...');
-      } else {
-        showUpdateModal(data);
-        toast('ok', `يتوفر تحديث جديد (${data.latest_version})`, 'انقر لتثبيت التحديث الآن');
-      }
-    } else {
-      const msg = data.message || `أنت على أحدث إصدار بالفعل (${data.current_version})`;
-      if (msgEl) msgEl.innerHTML = `<span style="color:var(--ok)">${esc(msg)}</span>`;
-      if (manual) toast('ok', 'أحدث إصدار', msg);
-    }
-  } catch (e) {
-    if (manual && txtBtn) txtBtn.textContent = 'التحقق من وجود تحديث الآن';
-    if (msgEl) msgEl.innerHTML = `<span style="color:var(--warn)">خطأ في الاتصال بالخادم المحلي</span>`;
-    if (manual) toast('err', 'خطأ', 'تعذر الاتصال بالخادم');
-  }
-}
-
-/* مراقبة حالة التحديث التلقائي: الخادم يفحص GitHub ويثبّت الإصدارات الجديدة وحده */
-let updWatchStatus = 'idle', updWatchStarted = false, manualInstall = false;
-
-function watchAutoUpdate(){
-  if (updWatchStarted) return;
-  updWatchStarted = true;
-  setInterval(async () => {
-    if (document.visibilityState !== 'visible') return;
-    let s;
-    try { s = await (await fetch('/api/update/status')).json(); } catch (e) { return; }
-    const prev = updWatchStatus;
-    updWatchStatus = s.status || 'idle';
-    if (manualInstall) return; /* النافذة المفتوحة تعرض تقدم التثبيت بنفسها */
-    if (s.status === 'downloading' && prev !== 'downloading') {
-      toast('info', 'جارٍ التحديث التلقائي', `تنزيل الإصدار ${s.new_version || ''} من GitHub...`);
-    } else if (s.status === 'ready' && prev !== 'ready') {
-      toast('ok', 'اكتمل التحديث', 'سيُعاد تشغيل التطبيق بالنسخة الجديدة...');
-    } else if (s.status === 'error' && prev !== 'error') {
-      toast('err', 'فشل التحديث التلقائي', s.error || '');
-    }
-  }, 2500);
-}
-
-function showUpdateModal(data) {
-  $('#updVer').textContent = data.latest_version;
-  $('#updTitle').textContent = data.title || `تحديث جديد (${data.latest_version})`;
-  $('#updNotes').textContent = data.notes || 'تحسينات وإصلاحات عامة في الأداء والسرعة.';
-  $('#btnGithubRelease').href = data.html_url || `https://github.com/${settings.githubRepo || 'm7kor/Majra'}/releases`;
-
-  if (!data.download_url || data.install_supported === false) {
-    $('#btnApplyUpdate').style.display = 'none';
-  } else {
-    $('#btnApplyUpdate').style.display = 'flex';
-  }
-
-  $('#updateBackdrop').style.display = 'block';
-  $('#updateModal').style.display = 'flex';
-}
-
-function closeUpdateModal() {
-  $('#updateBackdrop').style.display = 'none';
-  $('#updateModal').style.display = 'none';
-}
-
-if ($('#btnCloseUpdateModal')) $('#btnCloseUpdateModal').onclick = closeUpdateModal;
-if ($('#updateBackdrop')) $('#updateBackdrop').onclick = closeUpdateModal;
-
-if ($('#btnCheckUpdate')) $('#btnCheckUpdate').onclick = () => checkUpdate(true);
-
-if ($('#btnApplyUpdate')) {
-  $('#btnApplyUpdate').onclick = async () => {
-    if (!updateData || !updateData.download_url) return;
-
-    manualInstall = true;
-    $('#btnApplyUpdate').disabled = true;
-    $('#btnApplyUpdate').style.opacity = '0.6';
-    $('#btnApplyUpdateText').textContent = 'جارٍ التحميل...';
-    $('#updProgressBox').style.display = 'flex';
-
-    try {
-      const res = await fetch('/api/update/install', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          download_url: updateData.download_url,
-          version: updateData.latest_version
-        })
-      });
-      const d = await res.json();
-      if (!d.ok) {
-        toast('err', 'فشل التحديث', d.error || '');
-        $('#btnApplyUpdate').disabled = false;
-        $('#btnApplyUpdate').style.opacity = '1';
-        $('#btnApplyUpdateText').textContent = 'إعادة المحاولة';
-        return;
-      }
-
-      const timer = setInterval(async () => {
-        try {
-          const sRes = await fetch('/api/update/status');
-          const s = await sRes.json();
-          if (s.percent !== undefined) {
-            $('#updProgPct').textContent = `${Math.round(s.percent)}%`;
-            $('#updProgBar').style.width = `${s.percent}%`;
-          }
-          if (s.status === 'ready') {
-            clearInterval(timer);
-            $('#updProgLabel').textContent = 'اكتمل التحميل! جارٍ إعادة تشغيل التطبيق بالنسخة الجديدة...';
-            toast('ok', 'تم التحديث بنجاح', 'جارٍ فتح النسخة الجديدة تلقائيًا...');
-          } else if (s.status === 'error') {
-            clearInterval(timer);
-            $('#updProgLabel').textContent = `خطأ: ${s.error}`;
-            toast('err', 'فشل التحديث', s.error);
-            $('#btnApplyUpdate').disabled = false;
-            $('#btnApplyUpdate').style.opacity = '1';
-            $('#btnApplyUpdateText').textContent = 'إعادة المحاولة';
-          }
-        } catch (err) {}
-      }, 500);
-
-    } catch (err) {
-      toast('err', 'خطأ', err.message);
-      $('#btnApplyUpdate').disabled = false;
-      $('#btnApplyUpdate').style.opacity = '1';
-      $('#btnApplyUpdateText').textContent = 'إعادة المحاولة';
-    }
-  };
-}
-
-const btnClearHist=$('#btnClearHist');let armT=null;
-
-btnClearHist.onclick=async()=>{
-
- if(!btnClearHist.classList.contains('arm')){btnClearHist.classList.add('arm');btnClearHist.querySelector('span').textContent='متأكد؟ اضغط مجددًا';
-
-  armT=setTimeout(()=>{btnClearHist.classList.remove('arm');btnClearHist.querySelector('span').textContent='مسح السجل'},2600);return}
-
- clearTimeout(armT);btnClearHist.classList.remove('arm');btnClearHist.querySelector('span').textContent='مسح السجل';
-
- try{const res=await fetch('/api/history',{method:'DELETE'});if(!res.ok)throw new Error('تعذر مسح السجل');serverHistory=[];renderHistory(serverHistory);await pollProgress();toast('info','مُسح السجل بالكامل','لم تُحذف الملفات المحمّلة');}catch(e){toast('err','تعذر المسح',e.message)}
-
-};
-
- $('#btnReset').onclick=()=>{settings=Object.assign({},DEF);saveSettings();applySettingsUI();toast('info','استُعيدت الإعدادات الافتراضية','')};
-
-
-
-/* ---------- تحليل الرابط عبر Backend ---------- */
-const urlInput=$('#urlInput'),heroEl=$('#hero'),inputErr=$('#inputErr'),btnAnalyze=$('#btnAnalyze');
-const secVideo=$('#secVideo'),jobsList=$('#jobsList'),jobsEmpty=$('#jobsEmpty');
-let analyzing=false,current=null,serverJobs=[],serverHistory=[],activeVideoQualities=[];
-
-function resetPick(){return{mode:'av',q:null,a:AUDIO_F[0],container:'mp4',subs:'none',thumb:true,meta:true,trim:false,from:0,to:0,nameTouched:false}}
-var pick=resetPick();
-
-function setAnalyze(b){
- btnAnalyze.disabled=b;
- btnAnalyze.innerHTML=b?'<span class="spin"></span>جارٍ التحليل عبر yt-dlp…':ic('search','s')+'تحليل';
-}
-function showInputError(msg){inputErr.querySelector('span').textContent=msg;inputErr.classList.add('on');heroEl.classList.add('bad')}
-function clearInputError(){inputErr.classList.remove('on');heroEl.classList.remove('bad')}
-
-async function analyze(raw){
- if(analyzing)return;
- if(!raw||!raw.trim()){showInputError('يرجى إدخال رابط فيديو من يوتيوب أو تيك توك أو إنستغرام');return}
- clearInputError();analyzing=true;setAnalyze(true);
- try{
-  const res=await fetch('/api/analyze',{
-   method:'POST',
-   headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({url:raw.trim()})
-  });
-  const data=await res.json();
-  if(!res.ok||data.error){
-   showInputError(data.error||'تعذر تحليل الرابط');
-   analyzing=false;setAnalyze(false);
-   return;
-  }
-  current=data;
-  activeVideoQualities=data.video_qualities||[];
-  pick=resetPick();
-  pick.q=activeVideoQualities.find(q=>q.compat)||activeVideoQualities[0];
-  
-  fillCard();renderOptions();
-  secVideo.hidden=false;secVideo.classList.remove('in');void secVideo.offsetWidth;secVideo.classList.add('in');
-  secVideo.scrollIntoView({behavior:'smooth',block:'nearest'});
-  toast('ok','تم جلب بيانات الفيديو بنجاح',current.title);
- }catch(err){
-  showInputError('فشل الاتصال بالخادم: '+err.message);
- }finally{
-  analyzing=false;setAnalyze(false);
- }
-}
-
-btnAnalyze.onclick=()=>analyze(urlInput.value);
-urlInput.addEventListener('input',clearInputError);
-urlInput.addEventListener('keydown',e=>{if(e.key==='Enter')analyze(urlInput.value)});
-urlInput.addEventListener('paste',()=>setTimeout(()=>{if(urlInput.value.includes('http'))analyze(urlInput.value)},60));
-$('#btnPaste').onclick=async()=>{
- try{const t=await navigator.clipboard.readText();
-  if(t&&t.includes('http')){urlInput.value=t.trim();analyze(t)}
-  else toast('warn','لا يوجد رابط في الحافظة','انسخ رابط الفيديو ثم أعد المحاولة');
- }catch(e){toast('warn','تعذّر الوصول للحافظة','الصق الرابط يدويًا في الحقل — Ctrl+V')}
-};
-
-/* ---------- بطاقة الفيديو ---------- */
-const vThumb=$('#vThumb'),vDur=$('#vDur'),vTitle=$('#vTitle'),vSub=$('#vSub'),vIdline=$('#vIdline'),vReal=$('#vReal'),vOpen=$('#vOpen');
-const fileName=$('#fileName'),sumLine=$('#sumLine'),btnAdd=$('#btnAdd');
-const optBody=$('#optBody'),containerRow=$('#containerRow'),modeSeg=$('#modeSeg');
-const subSel=$('#subSel'),swThumb=$('#swThumb'),swMeta=$('#swMeta'),swTrim=$('#swTrim');
-const trimBox=$('#trimBox'),trimFrom=$('#trimFrom'),trimTo=$('#trimTo'),trimOut=$('#trimOut');
-
-function fillCard(){
- vThumb.onerror=()=>{vThumb.onerror=null;vThumb.src=THUMB_FALLBACK};
- vThumb.src=current.thumb;
- vDur.textContent=fmtDur(current.duration);
- vTitle.textContent=current.title;
- vSub.textContent=`${current.channel} · ${fmtViews(current.views)} مشاهدة · ${current.age}`;
- vIdline.textContent=`ID ${current.id}`;
- vReal.hidden=false;
- vOpen.href=current.url;
- swThumb.checked=pick.thumb;swMeta.checked=pick.meta;subSel.value=pick.subs;
- swTrim.checked=pick.trim;
- trimBox.hidden=!pick.trim;
- trimFrom.value=fmtDur(0);trimTo.value=fmtDur(current.duration);
-}
-
-const videoSize=(q,d)=>(q?q.mbps:4)*1e6/8*d;
-const audioSize=(a,d)=>(a?a.kbps:320)*1000/8*d;
-function effDur(){
- if(!pick.trim)return current.duration;
- const f=parseT(trimFrom.value),t=parseT(trimTo.value);
- if(!Number.isFinite(f)||!Number.isFinite(t)||f<0||t<=f||(current.duration>0&&t>current.duration+1))return NaN;
- return t-f;
-}
-
-function renderOptions(){
- [...modeSeg.children].forEach(b=>b.classList.toggle('on',b.dataset.mode===pick.mode));
- const dur=effDur()||current.duration;
- if(pick.mode==='a'){
-  optBody.innerHTML=`<div class="qrows">`+AUDIO_F.map(a=>{
-   const sel=pick.a&&pick.a.id===a.id;
-   return`<div class="qrow${sel?' sel':''}" data-a="${a.id}">
-    <span class="qradio"></span>
-    <span class="qres">${a.res}</span>
-    <span class="qinfo">${a.label} · ${a.note}</span>
-    <span class="qsize">≈ ${fmtBytes(audioSize(a,dur))}</span>
-    <span class="qbadges">${a.id==='mp3320'?'<span class="bdg hot">توافق واسع</span>':a.id==='m4a128'?'<span class="bdg">الأصلي</span>':''}</span>
-   </div>`}).join('')+`</div>`;
-  containerRow.style.display='none';
- }else{
-  optBody.innerHTML=`<div class="qrows">`+activeVideoQualities.map(q=>{
-   const sel=pick.q&&pick.q.id===q.id;
-   return`<div class="qrow${sel?' sel':''}" data-q="${q.id}">
-    <span class="qradio"></span>
-    <span class="qres">${q.label}</span>
-    <span class="qinfo">${q.codec} · ${q.fps}fps${q.hdr?' · HDR':''} · ${q.name}</span>
-    <span class="qsize">≈ ${fmtBytes(videoSize(q,dur))}</span>
-    <span class="qbadges">${q.best?'<span class="bdg hot">الأعلى دقة</span>':''}${q.compat?'<span class="bdg">الأكثر توافقًا</span>':''}</span>
-   </div>`}).join('')+`</div>`;
-  containerRow.style.display='flex';
-  containerRow.querySelectorAll('.chip').forEach(c=>c.remove());
-  CONTAINERS.forEach(c=>{
-   const b=document.createElement('button');b.className='chip'+(pick.container===c.id?' on':'');b.title=c.note;
-   b.textContent=c.id.toUpperCase();
-   b.onclick=()=>{pick.container=c.id;renderOptions()};
-   containerRow.appendChild(b);
-  });
- }
- syncOutput();
-}
-
-optBody.addEventListener('click',e=>{
- const row=e.target.closest('.qrow');if(!row)return;
- if(row.dataset.q){pick.q=activeVideoQualities.find(q=>q.id===row.dataset.q);renderOptions()}
- if(row.dataset.a){pick.a=AUDIO_F.find(a=>a.id===row.dataset.a);renderOptions()}
-});
-modeSeg.addEventListener('click',e=>{
- const b=e.target.closest('button');if(!b)return;
- pick.mode=b.dataset.mode;renderOptions();
-});
-
-subSel.onchange=()=>{pick.subs=subSel.value;syncOutput()};
-swThumb.onchange=()=>{pick.thumb=swThumb.checked;syncOutput()};
-swMeta.onchange=()=>{pick.meta=swMeta.checked;syncOutput()};
-swTrim.onchange=()=>{
- pick.trim=swTrim.checked;trimBox.hidden=!pick.trim;
- if(pick.trim&&!trimTo.value){trimFrom.value=fmtDur(0);trimTo.value=fmtDur(current.duration)}
- syncOutput();
-};
-[trimFrom,trimTo].forEach(el=>el.addEventListener('input',()=>{
- trimFrom.classList.toggle('bad',isNaN(parseT(trimFrom.value)));
- trimTo.classList.toggle('bad',isNaN(parseT(trimTo.value)));
- const d=effDur();trimOut.textContent=isNaN(d)?'أوقات غير صالحة':`المدة الناتجة ${fmtDur(d)}`;
- syncOutput();
-}));
-
-function sanitizeName(s){return String(s).replace(/[\\/:*?"<>|]/g,'-').replace(/\s+/g,' ').trim().slice(0,70)}
-function syncOutput(){
- const d=effDur();
- let bytes,ext,badge,line;
- if(isNaN(d)){sumLine.textContent='أوقات القص غير صالحة — لا يمكن الحساب';sumLine.classList.add('err');btnAdd.disabled=true;return}
- btnAdd.disabled=false;sumLine.classList.remove('err');
- if(pick.mode==='a'){
-  const a=pick.a||AUDIO_F[0];bytes=audioSize(a,d);ext=a.ext;badge=a.res;
-  line=`${a.label} · ${a.kbps}kbps · ≈ ${fmtBytes(bytes)} · ${fmtDur(d)}`;
- }else{
-  const q=pick.q||activeVideoQualities[0];bytes=videoSize(q,d)+(pick.mode==='av'?audioSize(AUDIO_F[1],d):0);ext=pick.container;badge=q?q.label:'1080p';
-  line=`${badge} · ${q?q.codec:'H.264'} · ${q?q.fps:30}fps · ${pick.container.toUpperCase()} · ≈ ${fmtBytes(bytes)} · ${fmtDur(d)}`+(pick.mode==='av'?' · دمج صوت عالي الجودة':'');
- }
- const ex=[];if(pick.subs!=='none')ex.push('+ ترجمة');if(pick.thumb)ex.push('+ غلاف');if(pick.meta)ex.push('+ بيانات');
- sumLine.textContent=line+(ex.length?'  '+ex.join(' '):'');
- if(!pick.nameTouched)fileName.value=`${sanitizeName(current.title)} [${badge}]${pick.trim?' [مقصوص]':''}.${ext}`;
-}
-fileName.addEventListener('input',()=>pick.nameTouched=true);
-$('#btnNameReset').onclick=()=>{pick.nameTouched=false;syncOutput()};
-$('#btnCloseCard').onclick=()=>{secVideo.hidden=true;urlInput.focus()};
-
-/* ---------- إرسال مهمة التنزيل إلى Backend ---------- */
-btnAdd.onclick=async()=>{
- if(!current)return;
- const d=effDur();
- if(isNaN(d)){toast('err','أوقات القص غير صالحة','صحّح حقلَي «من / إلى» ثم أعد المحاولة');return}
- 
- const payload={
-  url:current.url,
-  videoId:current.id,
-  title:current.title,
-  channel:current.channel,
-  thumb:current.thumb,
-  duration:current.duration,
-  mode:pick.mode,
-  q:pick.q||activeVideoQualities[0],
-  a:pick.a||AUDIO_F[0],
-  container:pick.container,
-  subs:pick.subs,
-  thumbOn:pick.thumb,
-  metaOn:pick.meta,
-  trim:pick.trim,
-  from:pick.trim?parseT(trimFrom.value):0,
-  to:pick.trim?parseT(trimTo.value):current.duration,
-  filename:fileName.value.trim()||`${sanitizeName(current.title)}.${pick.mode==='a'?(pick.a?pick.a.ext:'mp3'):pick.container}`,
-  output_dir:settings.path
- };
-
- btnAdd.disabled=true;
- btnAdd.innerHTML='<span class="spin"></span>جاري الإرسال…';
- try{
-  await settingsSave;
-  const res=await fetch('/api/download',{
-   method:'POST',
-   headers:{'Content-Type':'application/json'},
-   body:JSON.stringify(payload)
-  });
-  const job=await res.json();
-  if(!res.ok||job.error){
-   toast('err','فشل بدء التحميل',job.error||'حدث خطأ غير متوقع');
-  }else{
-   toast('ok','بدأ التحميل الفعلي بنجاح',current.title);
-   secVideo.hidden=true;urlInput.value='';current=null;pick=resetPick();
-   pollProgress();
-   document.getElementById('secJobs').scrollIntoView({behavior:'smooth',block:'nearest'});
-  }
- }catch(e){
-  toast('err','خطأ في الاتصال بالخادم',e.message);
- }finally{
-  btnAdd.disabled=false;
-  btnAdd.innerHTML=ic('dl')+'بدء التحميل الفعلي';
- }
-};
-
-/* ---------- تتبع التقدم الحقيقي (Polling Engine) ---------- */
-const monSpeedEl=$('#monSpeed'),monCanvas=$('#monCanvas');
-var monHist=[],monFit=true,monW=0,monH=0,monCtx=null;
-
-function fitMon(){
- const r=monCanvas.getBoundingClientRect(),d=devicePixelRatio||1;
- monCanvas.width=Math.max(1,r.width*d);monCanvas.height=Math.max(1,r.height*d);
- monCtx=monCanvas.getContext('2d');monCtx.setTransform(d,0,0,d,0,0);
- monW=r.width;monH=r.height;
-}
-window.addEventListener('resize',()=>monFit=true);
-
-function drawSpark(x,w,h,data,grid){
- if(!x||!w)return;
- x.clearRect(0,0,w,h);
- if(grid){x.strokeStyle=getVar('--line');x.lineWidth=1;x.setLineDash([3,4]);
-  [.33,.66].forEach(f=>{x.beginPath();x.moveTo(0,h*f);x.lineTo(w,h*f);x.stroke()});x.setLineDash([])}
- if(!data.length)return;
- const max=Math.max(0.4,...data)*1.18;
- const sx=w/Math.max(1,data.length-1);
- x.beginPath();
- data.forEach((v,i)=>{const px=w-i*sx,py=h-2-(v/max)*(h-6);i?x.lineTo(px,py):x.moveTo(px,py)});
- x.strokeStyle=getVar('--accent');x.lineWidth=1.6;x.lineJoin='round';x.stroke();
- if(data.length>1){x.lineTo(w-(data.length-1)*sx,h);x.lineTo(w,h);x.closePath();x.fillStyle=getVar('--accentDim');x.fill()}
-}
-
-let knownDoneIds=new Set(),progressInitialized=false,polling=false,lastHistoryJSON='',lastRequestCard=null,lastProgressAt=0;
-
-function applyProgress(data){
- if(!data)return;
- serverJobs=data.jobs||[];
- serverHistory=data.history||[];
- const stats=data.stats||{};
- lastProgressAt=Date.now();
-
- if(!progressInitialized){serverHistory.forEach(h=>knownDoneIds.add(h.id));progressInitialized=true;}
- // Check for newly completed jobs to play sound / toast
- serverHistory.forEach(h=>{
-  if(h.status==='done'&&!knownDoneIds.has(h.id)){
-   knownDoneIds.add(h.id);
-   if(settings.notify!=='silent')toast('ok','اكتمل التحميل وحُفظ الملف',h.filename);
-   if(settings.notify==='sound')chime();
-   if(settings.notify!=='silent'&&settings.desktop&&'Notification' in window&&Notification.permission==='granted')new Notification('اكتمل التنزيل',{body:h.title});
-  }
- });
-
- // Render jobs
- renderJobs(serverJobs);
-
- // Render stats
- $('#mActive').textContent=stats.active||0;
- $('#mQueued').textContent=stats.queued||0;
- $('#mDone').textContent=stats.done||0;
- $('#mBytes').textContent=fmtBytes(stats.session_bytes||0);
-
- const speedVal=stats.total_speed||0;
- monSpeedEl.textContent=fmtSpeed(speedVal);
- monHist.push(stats.total_speed_mb||0);
- if(monHist.length>60)monHist.shift();
- if(monFit||!monCtx){fitMon();monFit=false}
- drawSpark(monCtx,monW,monH,monHist,true);
-
- $('#hdrDot').classList.toggle('busy',(stats.active||0)>0);
- $('#hdrState').textContent=(stats.active||0)>0?`يعمل · ${stats.active}`:((stats.queued||0)>0?`منتظر · ${stats.queued}`:'جاهز');
-
- const historyJSON=JSON.stringify(serverHistory);
- if(historyJSON!==lastHistoryJSON){lastHistoryJSON=historyJSON;renderHistory(serverHistory);}
-}
-
-async function pollProgress(){
- if(polling)return;polling=true;
- try{
-  const res=await fetch('/api/progress');
-  if(!res.ok)return;
-  applyProgress(await res.json());
- }catch(e){console.error("POLL ERROR:", e)}finally{polling=false}
-}
-
-/* Live updates through Server-Sent Events; the server only pushes when state changes. */
-let progressStream=null;
-function startProgressStream(){
- if(!('EventSource' in window)){setInterval(()=>{if(document.visibilityState==='visible')pollProgress()},1500);return;}
- progressStream=new EventSource('/api/events');
- progressStream.onmessage=ev=>{try{applyProgress(JSON.parse(ev.data))}catch(e){console.error("SSE PARSE ERROR:",e)}};
- progressStream.onerror=()=>{/* EventSource reconnects automatically */};
-}
-
-function renderJobs(jobs){
- jobsEmpty.hidden=jobs.length>0;
- 
- // Map current DOM items
- const existingIds=new Set();
- $$('#jobsList .job').forEach(el=>existingIds.add(el.dataset.id));
- const incomingIds=new Set(jobs.map(j=>j.id));
-
- // Remove dead rows
- $$('#jobsList .job').forEach(el=>{
-  if(!incomingIds.has(el.dataset.id))el.remove();
- });
-
- // Update or create
- jobs.forEach(j=>{
-  let row=$(`#jobsList .job[data-id="${j.id}"]`);
-  if(!row){
-   row=document.createElement('div');
-   row.className='job';
-   row.dataset.id=j.id;
-   row.innerHTML=`
-   <div class="jhead">
-    <img class="jthumb" src="${esc(j.thumb)}" alt="" onerror="this.onerror=null;this.src=window.THUMB_FALLBACK">
-    <div class="jinfo">
-     <div class="jtitle">${esc(j.title)}</div>
-     <div class="jmeta">${esc(j.filename)}</div>
-    </div>
-    <div class="jctl">
-     <button class="jbtn jbtn-x" data-act="cancel" title="إلغاء التحميل">${ic('x','s')}</button>
-    </div>
-   </div>
-   <div class="pbar celled"><div class="pfill"></div></div>
-   <div class="jstats">
-    <div class="jst"><span>المرحلة</span><b class="jstage">—</b></div>
-    <div class="jst"><span>السرعة</span><b class="jspeed num">0 KB/s</b></div>
-    <div class="jst"><span>المحمّل</span><b class="jload num">0 B</b></div>
-    <div class="jst"><span>المتبقي</span><b class="jeta num">—</b></div>
-   </div>`;
-   jobsList.prepend(row);
-   row.querySelector('[data-act=cancel]').onclick=()=>cancelJob(j.id);
-  }
-
-  // Update values
-  const pfill=row.querySelector('.pfill');
-  const stage=row.querySelector('.jstage');
-  const speed=row.querySelector('.jspeed');
-  const load=row.querySelector('.jload');
-  const eta=row.querySelector('.jeta');
-
-  pfill.style.width=`${j.percent}%`;
-  stage.textContent=j.stage||'—';
-  speed.textContent=fmtSpeed(j.speed);
-  load.textContent=`${fmtBytes(j.downloaded)} / ${fmtBytes(j.total)}`;
-  eta.textContent=(j.eta>0)?fmtDur(j.eta):'—';
- });
-}
-
-async function cancelJob(jobId){
- try{
-  await fetch(`/api/jobs/${jobId}/cancel`,{method:'POST'});
-  toast('info','تم طلب إلغاء التحميل','');
- }catch(e){console.error("POLL ERROR:", e)}
-}
-
-/* ---------- السجل الحقيقي ---------- */
-const histList=$('#histList'),histEmpty=$('#histEmpty');
-var histFilter='all',histQuery='';
-$('#histFilters').addEventListener('click',e=>{
- const c=e.target.closest('.chip');if(!c)return;
- histFilter=c.dataset.f;$$('#histFilters .chip').forEach(x=>x.classList.toggle('on',x===c));
- renderHistory(serverHistory);
-});
-$('#histSearch').addEventListener('input',e=>{
- histQuery=e.target.value.trim().toLowerCase();
- renderHistory(serverHistory);
-});
-
-function hhmm(ts){const d=new Date(ts);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
-
-function renderHistory(hist){
- const q=histQuery;
- const list=hist.filter(h=>(histFilter==='all'||h.status===histFilter)&&(!q||h.title.toLowerCase().includes(q)||h.filename.toLowerCase().includes(q)));
- if(!hist.length){histEmpty.textContent='لا يوجد شيء في السجل بعد';histEmpty.hidden=false;histList.innerHTML='';return}
- if(!list.length){histEmpty.textContent='لا نتائج مطابقة لبحثك';histEmpty.hidden=false;histList.innerHTML='';return}
- histEmpty.hidden=true;
- histList.innerHTML=list.map(h=>{
-  return`<div class="hrow" data-id="${esc(h.id)}">
-   <span class="st ${h.status}"></span>
-   <img class="hthumb" src="${esc(h.thumb)}" alt="" onerror="this.onerror=null;this.src=window.THUMB_FALLBACK">
-   <div class="hcol">
-    <div class="htitle">${esc(h.title)}</div>
-    <div class="hmeta">${esc(h.error||h.filename)} · ${fmtBytes(h.downloaded||h.total||0)} · ${hhmm(h.ts)}</div>
-   </div>
-   <div class="hact">
-    ${h.status==='done'?`
-      <button class="hbtn" data-act="play" title="تشغيل الملف">${ic('play')}</button>
-      <button class="hbtn" data-act="folder" title="فتح مجلد الحفظ">${ic('folder')}</button>
-    `:''}
-    <button class="hbtn" data-act="copy" title="نسخ رابط الفيديو">${ic('copy')}</button>
-    <button class="hbtn" data-act="redo" title="إعادة التحميل">${ic('redo')}</button>
-   </div>
-  </div>`}).join('');
-}
-
-histList.addEventListener('click', async e => {
-  const row = e.target.closest('.hrow');
-  if (!row) return;
-  const jid = row.dataset.id;
-  const b = e.target.closest('[data-act]');
-  const act = b ? b.dataset.act : 'folder';
-
-  if (act === 'play') {
-    fetch(`/api/jobs/${jid}/open-file`, {method: 'POST'})
-      .then(r => r.json())
-      .then(d => {
-        if (!d.ok) toast('err', 'تعذر تشغيل الملف', d.error || '');
-      })
-      .catch(err => toast('err', 'خطأ في الاتصال', err.message));
-  } else if (act === 'folder') {
-    fetch(`/api/jobs/${jid}/open-folder`, {method: 'POST'})
-      .then(r => r.json())
-      .then(d => {
-        if (d.ok) {
-          toast('ok', 'تم فتح مجلد التحميلات في الجهاز', '');
-        } else {
-          toast('err', 'تعذر فتح المجلد', d.error || '');
-        }
-      })
-      .catch(err => toast('err', 'خطأ في الاتصال', err.message));
-  } else if (act === 'copy') {
-    const h = serverHistory.find(x => x.id === jid);
-    if (h && h.url) {
-      navigator.clipboard.writeText(h.url).then(() => toast('ok', 'تم نسخ الرابط إلى الحافظة', h.url));
-    }
-  } else if (act === 'redo') {
-    const h = serverHistory.find(x => x.id === jid);
-    if (h && h.url) {
-      urlInput.value = h.url;
-      analyze(h.url);
-    }
-  }
-});
-
-const btnOpenDownloads = $('#btnOpenDownloads');
-if (btnOpenDownloads) {
-  btnOpenDownloads.addEventListener('click', () => {
-    fetch('/api/open-downloads', {method: 'POST'})
-      .then(r => r.json())
-      .then(d => {
-        if (d.ok) toast('ok', 'تم فتح مجلد التحميلات في الجهاز', '');
-        else toast('err', 'تعذر فتح المجلد', d.error || '');
-      })
-      .catch(err => toast('err', 'خطأ في الاتصال', err.message));
-  });
-}
-
-/* ---------- السحب والإفلات + الاختصارات ---------- */
-
-const veil=$('#veil');
-
-['dragenter','dragover'].forEach(ev=>window.addEventListener(ev,e=>{e.preventDefault();veil.classList.add('on')}));
-
-window.addEventListener('dragleave',e=>{if(!e.relatedTarget)veil.classList.remove('on')});
-
-window.addEventListener('drop',e=>{
-
- e.preventDefault();veil.classList.remove('on');
-
- const t=e.dataTransfer.getData('text/uri-list')||e.dataTransfer.getData('text/plain');
-
- if(t&&parseMediaUrl(t)){urlInput.value=t.trim();analyze(t)}
-
- else toast('warn','الرابط غير مدعوم','أفلت رابطًا صالحًا كي نحلّله');
-
-});
-
-window.addEventListener('paste',e=>{
-
- if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable||analyzing)return;
-
- const t=(e.clipboardData&&e.clipboardData.getData('text')||'').trim();
-
- if(t&&parseMediaUrl(t)){urlInput.value=t;analyze(t);toast('info','تم التقاط الرابط من الحافظة','جارٍ التحليل…')}
-
-});
-
-document.addEventListener('keydown',e=>{
-
- if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){e.preventDefault();urlInput.focus()}
-
- if(e.key==='Escape')closeDrawer();
-
-});
-
-
-
-/* ---------- التشغيل ---------- */
-
-applySettingsUI();
-loadServerSettings();
-
-urlInput.focus();
-
-toast('info','مَجْرَى جاهز','الصق رابط يوتيوب أو تيك توك أو إنستغرام للبدء بالتحليل والتنزيل');
-
-/* فحص التحديثات وبدء مراقبة التحديث التلقائي عند بدء التشغيل */
-watchAutoUpdate();
-if (settings.autoCheckUpdate !== false) {
-  setTimeout(() => { checkUpdate(false); }, 3000);
-}
-
-/* ---------- المُشغّلات والنبض والتحديث الدوري ---------- */
-startProgressStream();
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') {
-    pollProgress();
-    fetch('/api/heartbeat', {method: 'POST'}).catch(()=>{});
-  }
-});
-window.addEventListener('focus', () => {
-  pollProgress();
-  fetch('/api/heartbeat', {method: 'POST'}).catch(()=>{});
-});
-/* Heartbeat stays active even when the window is minimized: the desktop shell
-   uses it to decide when the app window was actually closed. */
-setInterval(() => { fetch('/api/heartbeat', {method: 'POST'}).catch(()=>{}); }, 3000);
-pollProgress();
-
-</script>
-
+<div id="toasts" class="toasts"></div>
+<script src="/static/js/app.js"></script>
 </body>
-
 </html>

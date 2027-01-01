@@ -32,6 +32,7 @@ data class MajraPalette(
     val text2: Color,
     val text3: Color,
     val accent: Color,
+    val accent2: Color,
     val accentH: Color,
     val accentDim: Color,
     val accentText: Color,
@@ -43,46 +44,48 @@ data class MajraPalette(
 
 val MajraDarkPalette = MajraPalette(
     isDark = true,
-    bg = Color(0xFF111114),           // dark-surface
-    bg2 = Color(0xFF0D0D10),          // dark-surface-container-lowest
-    surface = Color(0xFF18181C),      // dark-surface-container-low
-    surface2 = Color(0xFF1E1E24),     // dark-surface-container
-    surfaceHigh = Color(0xFF27272F),  // dark-surface-container-high
-    line = Color(0xFF2E2E38),         // dark-outline-variant
-    line2 = Color(0xFF3F3F4C),        // elevated outline
-    text = Color(0xFFF4F4F6),         // dark-on-surface
-    text2 = Color(0xFFA1A1AA),        // dark-on-surface-variant
-    text3 = Color(0xFF71717A),        // dark-outline
-    accent = Color(0xFFE11D48),       // brand-crimson / dark-primary-container
-    accentH = Color(0xFFF43F5E),      // hover / pressed crimson
-    accentDim = Color(0x24E11D48),    // soft crimson tint
-    accentText = Color(0xFFFFB3B6),   // dark-primary
-    ok = Color(0xFF10B981),           // status-ready
-    okBg = Color(0xFF064E3B),         // dark-tertiary-container
-    okText = Color(0xFFA7F3D0),       // dark-on-tertiary-container
-    warn = Color(0xFFF59E0B)          // status-warning
+    bg = Color(0xFF09090D),           // obsidian canvas
+    bg2 = Color(0xFF0E0E15),          // deepest layer
+    surface = Color(0xFF14141D),      // card surface
+    surface2 = Color(0xFF1D1D29),     // elevated surface
+    surfaceHigh = Color(0xFF282838),  // highlight surface
+    line = Color(0xFF262633),         // hairline
+    line2 = Color(0xFF3A3A4E),        // strong hairline
+    text = Color(0xFFF5F5F8),
+    text2 = Color(0xFFA7A7B7),
+    text3 = Color(0xFF707083),
+    accent = Color(0xFFFF4D6D),       // aurora coral
+    accent2 = Color(0xFFFFB454),      // warm amber companion
+    accentH = Color(0xFFFF7A59),
+    accentDim = Color(0x24FF4D6D),
+    accentText = Color(0xFFFFB3C0),
+    ok = Color(0xFF2EE6A6),
+    okBg = Color(0xFF083D31),
+    okText = Color(0xFFA7F7DF),
+    warn = Color(0xFFFFC857)
 )
 
 val MajraLightPalette = MajraPalette(
     isDark = false,
-    bg = Color(0xFFFAFAFA),           // light-surface
-    bg2 = Color(0xFFFFFFFF),          // light-surface-container-lowest
-    surface = Color(0xFFF4F4F6),      // light-surface-container-low
-    surface2 = Color(0xFFECECEF),     // light-surface-container
-    surfaceHigh = Color(0xFFE4E4E7),  // light-surface-container-high
-    line = Color(0xFFD4D4D8),         // light-outline-variant
-    line2 = Color(0xFFB4B4BC),        // elevated outline
-    text = Color(0xFF18181B),         // light-on-surface
-    text2 = Color(0xFF52525B),        // light-on-surface-variant
-    text3 = Color(0xFF71717A),        // light-outline
-    accent = Color(0xFFE11D48),       // brand-crimson / light-primary-container
-    accentH = Color(0xFFB80035),      // light-primary
-    accentDim = Color(0x1AE11D48),    // soft crimson tint
-    accentText = Color(0xFFB80035),   // light-primary
-    ok = Color(0xFF10B981),           // status-ready
-    okBg = Color(0xFFD1FAE5),         // light-tertiary-container
-    okText = Color(0xFF00382D),       // light-on-tertiary-container
-    warn = Color(0xFFF59E0B)          // status-warning
+    bg = Color(0xFFF4F1EC),           // warm paper
+    bg2 = Color(0xFFFBF9F6),
+    surface = Color(0xFFFFFFFF),
+    surface2 = Color(0xFFF7F4EF),
+    surfaceHigh = Color(0xFFEDE8E1),
+    line = Color(0xFFE2DCD4),
+    line2 = Color(0xFFC9C0B6),
+    text = Color(0xFF1B1714),
+    text2 = Color(0xFF5C544C),
+    text3 = Color(0xFF8A8178),
+    accent = Color(0xFFE11D48),
+    accent2 = Color(0xFFF59E0B),
+    accentH = Color(0xFFBE123C),
+    accentDim = Color(0x1AE11D48),
+    accentText = Color(0xFFBE123C),
+    ok = Color(0xFF059669),
+    okBg = Color(0xFFD1FAE5),
+    okText = Color(0xFF00382D),
+    warn = Color(0xFFD97706)
 )
 
 val MajraArabicFontFamily = FontFamily(
@@ -151,6 +154,7 @@ fun MajraThemeRoot(
     val colorScheme = if (darkTheme) {
         darkColorScheme(
             primary = palette.accent,
+            secondary = palette.accent2,
             onPrimary = Color.White,
             background = palette.bg,
             onBackground = palette.text,
@@ -165,6 +169,7 @@ fun MajraThemeRoot(
     } else {
         lightColorScheme(
             primary = palette.accent,
+            secondary = palette.accent2,
             onPrimary = Color.White,
             background = palette.bg,
             onBackground = palette.text,

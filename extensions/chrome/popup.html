@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Majra</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12 44c8-22 17-30 25-18s12 8 19-12" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><path d="M44 14h12v12" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></svg>
+    </span>
+    <div><b>مَجْرَى</b><small>إضافة المتصفح</small></div>
+  </div>
+  <button id="btnSettings" class="icon-btn" title="الربط والإعدادات">
+    <svg viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 13.5a7.8 7.8 0 0 0 0-3l1.7-1.3-1.9-3.3-2 .8a7.6 7.6 0 0 0-2.6-1.5L14.2 3h-4.4l-.4 2.2a7.6 7.6 0 0 0-2.6 1.5l-2-.8-1.9 3.3 1.7 1.3a7.8 7.8 0 0 0 0 3l-1.7 1.3 1.9 3.3 2-.8a7.6 7.6 0 0 0 2.6 1.5l.4 2.2h4.4l.4-2.2a7.6 7.6 0 0 0 2.6-1.5l2 .8 1.9-3.3-1.7-1.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+  </button>
+</header>
+
+<section id="pairPanel" class="panel" hidden>
+  <h3>ربط الإضافة بتطبيق مَجْرَى</h3>
+  <p>من إعدادات التطبيق ← «إضافة المتصفح»، انسخ عنوان الخادم ورمز الربط ثم الصقهما هنا مرة واحدة.</p>
+  <label>عنوان الخادم<input id="apiUrl" dir="ltr" spellcheck="false" placeholder="http://127.0.0.1:54321"></label>
+  <label>رمز الربط<input id="pairKey" dir="ltr" spellcheck="false" placeholder="32 حرفًا"></label>
+  <div class="row">
+    <button id="btnSavePair" class="btn primary">حفظ واختبار الاتصال</button>
+    <button id="btnCancelPair" class="btn ghost">إلغاء</button>
+  </div>
+  <p id="pairMsg" class="msg"></p>
+</section>
+
+<main id="mainPanel">
+  <div class="status-row">
+    <span id="statusDot" class="dot"></span>
+    <span id="statusText">جارٍ الاتصال…</span>
+  </div>
+
+  <div class="url-row">
+    <input id="urlInput" dir="ltr" spellcheck="false" placeholder="https://…">
+    <button id="btnAnalyze" class="btn primary" title="تحليل الرابط">
+      <svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+
+  <p id="hint" class="msg"></p>
+
+  <section id="videoCard" class="video-card" hidden>
+    <div class="thumb-wrap"><img id="thumb" alt=""><span id="duration"></span></div>
+    <h2 id="title"></h2>
+    <p id="channel"></p>
+    <div class="modes">
+      <button data-mode="av" class="chip on">فيديو + صوت</button>
+      <button data-mode="a" class="chip">صوت فقط</button>
+    </div>
+    <div id="qualities" class="qualities"></div>
+    <button id="btnDownload" class="btn primary big">تنزيل عبر مَجْرَى</button>
+  </section>
+
+  <section class="quick-panel">
+    <button id="btnQuickSend" class="btn ghost big">إرسال رابط الصفحة الحالية مباشرة</button>
+    <p class="tiny">أو اضغط بزر الفأرة الأيمن على أي رابط/صفحة ← «إرسال إلى مَجْرَى».</p>
+  </section>
+</main>
+
+<script src="popup.js"></script>
+</body>
+</html>

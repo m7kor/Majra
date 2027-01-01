@@ -154,7 +154,7 @@ fun MajraTopBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(p.bg)
+            .background(p.bg.copy(alpha = 0.92f))
             .statusBarsPadding()
     ) {
         Row(
@@ -168,9 +168,9 @@ fun MajraTopBar(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(p.accent),
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(Brush.linearGradient(listOf(p.accent, p.accent2))),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -430,27 +430,28 @@ fun CelledProgressBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(11.dp)
-            .clip(RoundedCornerShape(4.dp))
+            .height(9.dp)
+            .clip(RoundedCornerShape(99.dp))
             .background(p.bg2)
-            .border(1.dp, p.line, RoundedCornerShape(4.dp))
+            .border(1.dp, p.line, RoundedCornerShape(99.dp))
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
+            val gradient = Brush.horizontalGradient(colors = listOf(p.accent2, p.accent), startX = 0f, endX = w)
             if (indeterminate) {
                 val segW = w * 0.34f
                 val startX = w * indetOffset
-                drawRect(color = fill, topLeft = Offset(startX, 0f), size = androidx.compose.ui.geometry.Size(segW, h))
+                drawRect(brush = gradient, topLeft = Offset(startX, 0f), size = androidx.compose.ui.geometry.Size(segW, h))
             } else {
                 val frac = (percent / 100f).coerceIn(0f, 1f)
                 val fillW = w * frac
                 if (fillW > 0f) {
-                    drawRect(
-                        color = fill,
-                        topLeft = Offset(w - fillW, 0f), // RTL fill from start/right
-                        size = androidx.compose.ui.geometry.Size(fillW, h)
-                    )
+                    if (doneColor != null) {
+                        drawRect(color = fill, topLeft = Offset(w - fillW, 0f), size = androidx.compose.ui.geometry.Size(fillW, h))
+                    } else {
+                        drawRect(brush = Brush.horizontalGradient(colors = listOf(p.accent2, p.accent), startX = w - fillW, endX = w), topLeft = Offset(w - fillW, 0f), size = androidx.compose.ui.geometry.Size(fillW, h))
+                    }
                 }
             }
 
@@ -522,8 +523,8 @@ fun SparklineCanvas(
         }
         drawPath(
             path = linePath,
-            color = p.accent,
-            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            brush = Brush.horizontalGradient(colors = listOf(p.accent2, p.accent), startX = 0f, endX = w),
+            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
     }
 }
@@ -559,9 +560,9 @@ fun ToastHost(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(p.surface)
-                    .border(1.dp, p.line2, RoundedCornerShape(11.dp)),
+                    .border(1.dp, p.line2, RoundedCornerShape(18.dp)),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(

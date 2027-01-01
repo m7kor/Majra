@@ -93,6 +93,34 @@ state-changing `/api/*` request (POST/DELETE) is rejected with `403` unless the 
   direct HTTP fallback downloads are capped at 2 GB.
 - `FileProvider` exposes only `Download/Majra/` and `cache/updates/` — not the whole cache.
 
+## 4.1 Browser extension pairing
+
+- Browser extensions do **not** receive `SESSION_TOKEN`. Instead the desktop app keeps a separate
+  persistent pairing key in `extension_key.txt` inside the state directory (0600 on Unix), shown
+  in Settings → Browser extension.
+- The pairing header `X-Majra-Pairing` unlocks only `POST /api/extension/ping`,
+  `POST /api/analyze` and `POST /api/download`. Every other `/api/*` route still requires the
+  session token from the local UI, and reading the pairing key itself requires the session token.
+- CORS headers are only emitted for `chrome-extension://`, `moz-extension://` and
+  `safari-web-extension://` origins. OPTIONS preflight is handled without credentials.
+- The key can be rotated at any time from the UI (`POST /api/extension/regenerate`).
+
+## 4.2 Self-updating yt-dlp engine
+
+- `backend/engine_updater.py` fetches wheel metadata from PyPI over HTTPS, verifies the published
+  SHA-256 digest and exact byte size, rejects absolute paths / drive letters / `..` traversal and
+  extracts only `yt_dlp/` and `yt_dlp_ejs/` with file-count and size caps.
+- Wheels are staged in `%LOCALAPPDATA%\Majra\engine` (Linux: `~/.local/share/majra/engine`),
+  activated atomically through `active.json` and only take effect on the next start.
+- Automatic checks run at most once per 24h; manual checks and status are exposed through
+  `/api/engine/status` and `/api/engine/update` (session token required).
+
+## 4.3 Linux package
+
+- The Debian package bundles a PyInstaller build of the same signed code and runs entirely as the
+  unprivileged user (state in `~/.local/share/majra`). It depends on the system `ffmpeg`; install
+  only from the official GitHub Releases page (release assets carry a signed manifest).
+
 ## 5. Build and supply chain
 
 - Python dependencies are pinned with hashes in `requirements.lock`; CI installs with

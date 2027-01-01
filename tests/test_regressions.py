@@ -302,6 +302,174 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertIn(self.server.SESSION_TOKEN.encode('utf-8'), res.data)
 
+    def test_extension_pairing_and_cors(self):
+        ext_headers = {
+            'Origin': 'chrome-extension://abcdefghijklmnop',
+            'X-Majra-Pairing': self.server.EXTENSION_PAIRING_KEY,
+        }
+        self.assertEqual(self.client.post('/api/extension/ping', json={}, headers=ext_headers).status_code, 200)
+        self.assertEqual(self.client.post('/api/extension/ping', json={}, headers={'X-Majra-Pairing': 'wrong'}).status_code, 403)
+        # pairing key must not grant access to arbitrary state-changing endpoints
+        self.assertEqual(self.client.post('/api/settings', json={'maxConcurrent': 2}, headers=ext_headers).status_code, 403)
+        # preflight is unauthenticated and reflects the extension origin
+        opt = self.client.options('/api/analyze', headers={'Origin': 'chrome-extension://abcdefghijklmnop'})
+        self.assertEqual(opt.status_code, 204)
+        self.assertEqual(opt.headers.get('Access-Control-Allow-Origin'), 'chrome-extension://abcdefghijklmnop')
+        # pairing key listing requires the session token
+        self.assertEqual(self.client.get('/api/extension/status').status_code, 403)
+        res = self.client.get('/api/extension/status', headers={'X-Majra-Token': self.server.SESSION_TOKEN})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json['pairing_key'], self.server.EXTENSION_PAIRING_KEY)
+        # regenerate
+        old_key = self.server.EXTENSION_PAIRING_KEY
+        try:
+            r = self._post('/api/extension/regenerate', json={})
+            self.assertEqual(r.status_code, 200)
+            self.assertNotEqual(r.json['pairing_key'], old_key)
+        finally:
+            self.server.EXTENSION_PAIRING_KEY = old_key
+
+    def test_engine_status_and_preflight_endpoints(self):
+        status = self.client.get('/api/engine/status')
+        self.assertEqual(status.status_code, 200)
+        data = status.json
+        self.assertTrue(data['ok'])
+        self.assertIn('installed', data)
+        self.assertIn('state', data)
+        pre = self.client.get('/api/preflight')
+        self.assertEqual(pre.status_code, 200)
+        ids = {c['id'] for c in pre.json['checks']}
+        self.assertTrue({'ffmpeg', 'ffprobe', 'ytdlp', 'output', 'disk'}.issubset(ids))
+
+
+class EngineUpdaterTests(unittest.TestCase):
+    def setUp(self):
+        import io
+        import zipfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.env = patch.dict(os.environ, {'MAJRA_ENGINE_DIR': self.tmp.name})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+        def make_wheel(version):
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, 'w') as zf:
+                zf.writestr('yt_dlp/version.py', f'__version__ = "{version}"\n')
+                zf.writestr('yt_dlp/__init__.py', '')
+                zf.writestr(f'yt_dlp-{version}.dist-info/METADATA', 'Name: yt-dlp\n')
+            return buf.getvalue()
+
+        self.ytdlp_wheel = make_wheel('2099.01.02')
+        self.ejs_wheel = make_wheel('0.9.9')
+        # ejs wheel needs files under yt_dlp_ejs when extracted
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as zf:
+            zf.writestr('yt_dlp_ejs/__init__.py', '')
+        self.ejs_wheel = buf.getvalue()
+        self.assets = {
+            'https://pypi.org/pypi/yt-dlp/json': {
+                'info': {'version': '2099.01.02'},
+                'urls': [{
+                    'filename': 'yt_dlp-2099.01.02-py3-none-any.whl',
+                    'packagetype': 'bdist_wheel',
+                    'digests': {'sha256': __import__('hashlib').sha256(self.ytdlp_wheel).hexdigest()},
+                    'url': 'https://files.pythonhosted.org/packages/yt_dlp-2099.01.02-py3-none-any.whl',
+                    'size': len(self.ytdlp_wheel),
+                }],
+            },
+            'https://pypi.org/pypi/yt-dlp-ejs/json': {
+                'info': {'version': '0.9.9'},
+                'urls': [{
+                    'filename': 'yt_dlp_ejs-0.9.9-py3-none-any.whl',
+                    'packagetype': 'bdist_wheel',
+                    'digests': {'sha256': __import__('hashlib').sha256(self.ejs_wheel).hexdigest()},
+                    'url': 'https://files.pythonhosted.org/packages/yt_dlp_ejs-0.9.9-py3-none-any.whl',
+                    'size': len(self.ejs_wheel),
+                }],
+            },
+        }
+
+    def test_version_comparison(self):
+        from backend import engine_updater as eu
+        self.assertTrue(eu.is_newer('2026.10.22', '2026.10.21'))
+        self.assertTrue(eu.is_newer('2026.10.21.232000', '2026.10.21'))
+        self.assertFalse(eu.is_newer('2026.10.21', '2026.10.21'))
+        self.assertFalse(eu.is_newer('2026.9.30', '2026.10.1'))
+
+    def test_unsafe_zip_entries_rejected(self):
+        import io
+        import zipfile
+        from backend import engine_updater as eu
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as zf:
+            zf.writestr('../evil.py', 'x')
+        with self.assertRaises(RuntimeError):
+            eu._extract_wheel(buf.getvalue(), self.tmp.name)
+        buf2 = io.BytesIO()
+        with zipfile.ZipFile(buf2, 'w') as zf:
+            zf.writestr('/abs/evil.py', 'x')
+        with self.assertRaises(RuntimeError):
+            eu._extract_wheel(buf2.getvalue(), self.tmp.name)
+
+    def test_perform_update_verifies_and_activates(self):
+        from backend import engine_updater as eu
+        def fake_fetch(url, timeout=15):
+            return self.assets[url]
+
+        def fake_download(wheel, timeout=30):
+            return self.ytdlp_wheel if 'yt_dlp-2099' in wheel['filename'] else self.ejs_wheel
+
+        with patch.object(eu, '_fetch_json', side_effect=fake_fetch), \
+             patch.object(eu, '_download_wheel', side_effect=fake_download):
+            result = eu.perform_update(installed='2026.10.21')
+        self.assertTrue(result['ok'])
+        self.assertEqual(result['status'], 'updated')
+        self.assertTrue(result['restart_required'])
+        active = eu.active_packages_dir()
+        self.assertIsNotNone(active)
+        self.assertTrue(os.path.isfile(os.path.join(active, 'yt_dlp', 'version.py')))
+        self.assertTrue(os.path.isfile(os.path.join(active, 'yt_dlp_ejs', '__init__.py')))
+        self.assertTrue(active.startswith(os.path.realpath(self.tmp.name)))
+
+    def test_wheel_digest_mismatch_rejected(self):
+        from backend import engine_updater as eu
+        payload = self.ytdlp_wheel
+
+        class FakeResponse:
+            status = 200
+
+            def __init__(self, data):
+                self._data = data
+                self._pos = 0
+
+            def read(self, n=-1):
+                if n < 0:
+                    out = self._data[self._pos:]
+                    self._pos = len(self._data)
+                    return out
+                out = self._data[self._pos:self._pos + n]
+                self._pos += len(out)
+                return out
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        wheel = {
+            'url': 'https://files.pythonhosted.org/packages/x/yt_dlp-2099.01.02-py3-none-any.whl',
+            'sha256': '0' * 64,
+            'size': len(payload),
+        }
+        with patch.object(eu.urllib.request, 'urlopen', return_value=FakeResponse(payload)):
+            with self.assertRaises(RuntimeError):
+                eu._download_wheel(wheel)
+        good = dict(wheel, sha256=__import__('hashlib').sha256(payload).hexdigest())
+        with patch.object(eu.urllib.request, 'urlopen', return_value=FakeResponse(payload)):
+            self.assertEqual(eu._download_wheel(good), payload)
+
 
 class UpdateInfoTests(unittest.TestCase):
     """fetch_update_info must only offer an executable with a valid signed manifest."""

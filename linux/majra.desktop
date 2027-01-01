@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Majra
+Name[ar]=مَجْرَى
+Comment=Media download studio for YouTube, TikTok, Instagram and X
+Comment[ar]=استوديو تحميل الوسائط من يوتيوب وتيك توك وإنستغرام وX
+Exec=/opt/majra/Majra
+Icon=/opt/majra/majra.png
+Terminal=false
+Categories=AudioVideo;Video;Network;
+Keywords=video;download;youtube;tiktok;instagram;twitter;yt-dlp;
+StartupNotify=true

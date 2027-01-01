@@ -88,7 +88,22 @@ def _bring_to_front_worker(target_path):
                 force_foreground(h)
             break
 
+def _open_path_native(path):
+    path = os.path.normpath(str(path))
+    if os.name == 'nt':
+        return os.startfile(path)
+    if sys.platform == 'darwin':
+        return subprocess.Popen(['open', path])
+    return subprocess.Popen(['xdg-open', path])
+
+
 def open_folder_topmost(folder_path):
+    if os.name != 'nt':
+        try:
+            _open_path_native(folder_path)
+        except Exception:
+            pass
+        return
     threading.Thread(target=_bring_to_front_worker, args=(folder_path,), daemon=True).start()
 
 import os
@@ -106,6 +121,7 @@ from flask import Flask, render_template, request, jsonify, Response, stream_wit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from backend.downloader import MajraEngine
 from backend import update_security as upd_sec
+from backend import engine_updater
 
 if getattr(sys, 'frozen', False):
     _base_app_dir = sys._MEIPASS
@@ -133,6 +149,66 @@ app.json.ensure_ascii = False
 SESSION_TOKEN = secrets.token_urlsafe(32)
 
 engine = MajraEngine()
+
+
+def _extension_key_path():
+    return os.path.join(engine.state_dir, 'extension_key.txt')
+
+
+def _load_or_create_extension_key(force_new=False):
+    path = _extension_key_path()
+    if not force_new:
+        try:
+            with open(path, encoding='utf-8') as stream:
+                key = stream.read().strip()
+            if len(key) >= 24:
+                return key
+        except OSError:
+            pass
+    key = secrets.token_hex(16)
+    try:
+        tmp = path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as stream:
+            stream.write(key)
+        os.replace(tmp, path)
+        if os.name != 'nt':
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return key
+
+
+EXTENSION_PAIRING_KEY = _load_or_create_extension_key()
+EXTENSION_ALLOWED_PATHS = frozenset({'/api/analyze', '/api/download', '/api/extension/ping'})
+EXTENSION_ORIGIN_PREFIXES = ('chrome-extension://', 'moz-extension://', 'safari-web-extension://')
+
+
+def _is_extension_origin(origin):
+    return isinstance(origin, str) and origin.startswith(EXTENSION_ORIGIN_PREFIXES)
+
+
+def _session_authorized():
+    supplied = request.headers.get('X-Majra-Token', '')
+    return bool(supplied) and hmac.compare_digest(supplied, SESSION_TOKEN)
+
+
+def _extension_authorized():
+    supplied = request.headers.get('X-Majra-Pairing', '')
+    return bool(supplied) and hmac.compare_digest(supplied, EXTENSION_PAIRING_KEY)
+
+
+@app.after_request
+def add_extension_cors_headers(resp):
+    origin = request.headers.get('Origin', '')
+    if origin and _is_extension_origin(origin):
+        resp.headers['Access-Control-Allow-Origin'] = origin
+        resp.headers['Vary'] = 'Origin'
+        resp.headers['Access-Control-Allow-Headers'] = 'Content-Type, X-Majra-Pairing, X-Majra-Client'
+        resp.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
+    return resp
 
 @app.route('/')
 def index():
@@ -245,11 +321,10 @@ def api_open_file(job_id):
 
     if target and os.path.exists(target):
         try:
-            os.startfile(os.path.normpath(target))
+            _open_path_native(target)
             return jsonify({'ok': True})
-        except Exception:
-            subprocess.Popen(['explorer', os.path.normpath(target)])
-            return jsonify({'ok': True})
+        except Exception as exc:
+            return jsonify({'error': f'تعذر فتح الملف: {exc}'}), 500
 
     return jsonify({'error': 'الملف غير موجود'}), 404
 
@@ -308,19 +383,223 @@ def validate_local_request():
     if request.host.split(':')[0] not in ('127.0.0.1', 'localhost', '[::1]'):
         return jsonify({'error': 'Invalid host'}), 403
     origin = request.headers.get('Origin')
-    if origin and urlsplit(origin).netloc != request.host:
+    is_ext_origin = _is_extension_origin(origin)
+    if origin and not is_ext_origin and urlsplit(origin).netloc != request.host:
         return jsonify({'error': 'Invalid origin'}), 403
+    if request.method == 'OPTIONS':
+        return ('', 204)
     if request.path.startswith('/api/') and request.method not in ('GET', 'HEAD', 'OPTIONS'):
-        supplied = request.headers.get('X-Majra-Token', '')
-        if not supplied or not hmac.compare_digest(supplied, SESSION_TOKEN):
+        if _session_authorized():
+            pass
+        elif _extension_authorized() and request.path in EXTENSION_ALLOWED_PATHS:
+            pass
+        else:
             return jsonify({'error': 'غير مصرح: رمز الجلسة مفقود أو غير صالح'}), 403
     if request.method == 'POST' and request.is_json and not isinstance(request.get_json(silent=True), dict):
         return jsonify({'error': 'يجب إرسال كائن JSON صالح'}), 400
 
+
+# ==========================================
+# Browser Extension Bridge
+# ==========================================
+@app.route('/api/extension/status', methods=['GET'])
+def api_extension_status():
+    if not _session_authorized():
+        return jsonify({'error': 'غير مصرح'}), 403
+    return jsonify({
+        'ok': True,
+        'pairing_key': EXTENSION_PAIRING_KEY,
+        'api_url': f'http://{request.host}',
+        'allowed_paths': sorted(EXTENSION_ALLOWED_PATHS),
+    })
+
+
+@app.route('/api/extension/regenerate', methods=['POST'])
+def api_extension_regenerate():
+    global EXTENSION_PAIRING_KEY
+    EXTENSION_PAIRING_KEY = _load_or_create_extension_key(force_new=True)
+    return jsonify({'ok': True, 'pairing_key': EXTENSION_PAIRING_KEY})
+
+
+@app.route('/api/extension/ping', methods=['POST'])
+def api_extension_ping():
+    return jsonify({'ok': True, 'paired': True, 'name': 'Majra', 'version': CURRENT_VERSION})
+
+
+# ==========================================
+# yt-dlp Engine Auto-Updater (PyPI wheels)
+# ==========================================
+ENGINE_STATUS_LOCK = threading.Lock()
+engine_update_state = {
+    'status': 'idle',
+    'message': '',
+    'error': '',
+    'installed': engine_updater.installed_version(),
+    'latest': '',
+    'last_checked': 0,
+    'restart_required': False,
+}
+engine_update_thread = None
+
+
+def _engine_stamp_path():
+    return os.path.join(engine.state_dir, 'engine_update.json')
+
+
+def _read_engine_stamp():
+    try:
+        with open(_engine_stamp_path(), encoding='utf-8') as stream:
+            data = json.load(stream)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_engine_stamp(data):
+    try:
+        tmp = _engine_stamp_path() + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as stream:
+            json.dump(data, stream, ensure_ascii=False)
+        os.replace(tmp, _engine_stamp_path())
+    except OSError:
+        pass
+
+
+def _engine_update_worker():
+    try:
+        result = engine_updater.perform_update()
+        with ENGINE_STATUS_LOCK:
+            engine_update_state.update({
+                'status': result.get('status', 'idle'),
+                'message': result.get('message', ''),
+                'error': '',
+                'latest': result.get('latest', ''),
+                'restart_required': bool(result.get('restart_required')),
+                'last_checked': time.time(),
+            })
+            if result.get('status') == 'updated':
+                engine_update_state['installed'] = result.get('latest', engine_update_state['installed'])
+        _write_engine_stamp({'last_checked': time.time(), 'result': result.get('status')})
+    except Exception as exc:
+        with ENGINE_STATUS_LOCK:
+            engine_update_state.update({
+                'status': 'error',
+                'message': 'تعذر تحديث محرك yt-dlp',
+                'error': str(exc),
+                'last_checked': time.time(),
+            })
+        _write_engine_stamp({'last_checked': time.time(), 'result': 'error', 'error': str(exc)})
+
+
+def engine_auto_update_tick():
+    """Automatic pass: check PyPI once per 24h and stage a signed yt-dlp wheel update."""
+    if not engine.settings().get('autoUpdateEngine', True):
+        return
+    stamp = _read_engine_stamp()
+    try:
+        last = float(stamp.get('last_checked') or 0)
+    except (TypeError, ValueError):
+        last = 0
+    if time.time() - last < 24 * 3600:
+        return
+    with ENGINE_STATUS_LOCK:
+        if engine_update_state['status'] == 'updating':
+            return
+        engine_update_state['status'] = 'updating'
+        engine_update_state['message'] = 'جارٍ فحص تحديث محرك yt-dlp...'
+        engine_update_state['error'] = ''
+    threading.Thread(target=_engine_update_worker, daemon=True, name='majra-engine-update').start()
+
+
+def _engine_update_loop(delay, interval):
+    time.sleep(delay)
+    while True:
+        try:
+            engine_auto_update_tick()
+        except Exception:
+            pass
+        time.sleep(interval)
+
+
+def start_engine_updater(delay=25, interval=6 * 3600):
+    global engine_update_thread
+    if engine_update_thread is not None and engine_update_thread.is_alive():
+        return engine_update_thread
+    engine_update_thread = threading.Thread(
+        target=_engine_update_loop, args=(delay, interval), daemon=True, name='majra-engine-scheduler'
+    )
+    engine_update_thread.start()
+    return engine_update_thread
+
+
+@app.route('/api/engine/status', methods=['GET'])
+def api_engine_status():
+    with ENGINE_STATUS_LOCK:
+        state = dict(engine_update_state)
+    info = engine_updater.status()
+    info.update({
+        'ok': True,
+        'state': state,
+        'auto_update': bool(engine.settings().get('autoUpdateEngine', True)),
+    })
+    return jsonify(info)
+
+
+@app.route('/api/engine/update', methods=['POST'])
+def api_engine_update():
+    with ENGINE_STATUS_LOCK:
+        if engine_update_state['status'] == 'updating':
+            return jsonify({'ok': False, 'error': 'يوجد فحص تحديث للمحرك قيد التنفيذ'}), 409
+        engine_update_state['status'] = 'updating'
+        engine_update_state['message'] = 'جارٍ فحص وتنزيل أحدث محرك yt-dlp...'
+        engine_update_state['error'] = ''
+    threading.Thread(target=_engine_update_worker, daemon=True, name='majra-engine-update-manual').start()
+    return jsonify({'ok': True})
+
+
+@app.route('/api/preflight', methods=['GET'])
+def api_preflight():
+    import shutil as _shutil
+    ffmpeg_dir = MajraEngine._find_ffmpeg_dir()
+
+    def _tool(name):
+        if ffmpeg_dir:
+            candidate = os.path.join(ffmpeg_dir, name + ('.exe' if os.name == 'nt' else ''))
+            if os.path.isfile(candidate):
+                return candidate
+        return _shutil.which(name) or ''
+
+    ffmpeg = _tool('ffmpeg')
+    ffprobe = _tool('ffprobe')
+    node = _shutil.which('node') or _shutil.which('node.exe') or ''
+    try:
+        disk = _shutil.disk_usage(engine.default_output_dir)
+        free_bytes = int(disk.free)
+    except OSError:
+        free_bytes = 0
+    try:
+        out_writable = os.access(engine.default_output_dir, os.W_OK)
+    except OSError:
+        out_writable = False
+    version = engine_updater.installed_version()
+    checks = [
+        {'id': 'ffmpeg', 'label': 'FFmpeg', 'ok': bool(ffmpeg), 'detail': ffmpeg or 'غير متوفر'},
+        {'id': 'ffprobe', 'label': 'ffprobe', 'ok': bool(ffprobe), 'detail': ffprobe or 'غير متوفر'},
+        {'id': 'node', 'label': 'Node.js (JS runtime)', 'ok': bool(node), 'detail': node or 'غير متوفر (اختياري)'},
+        {'id': 'ytdlp', 'label': 'محرك yt-dlp', 'ok': bool(version), 'detail': version or 'غير متوفر'},
+        {'id': 'output', 'label': 'مجلد الحفظ', 'ok': bool(out_writable), 'detail': engine.default_output_dir},
+        {'id': 'disk', 'label': 'المساحة الحرة', 'ok': free_bytes > 200 * 1024 * 1024,
+         'detail': f'{round(free_bytes / (1024 * 1024 * 1024), 1)} GB'},
+        {'id': 'engine', 'label': 'مجلد المحرك القابل للتحديث', 'ok': True,
+         'detail': engine_updater.engine_root()},
+    ]
+    return jsonify({'ok': all(c['ok'] for c in checks if c['id'] != 'node'), 'checks': checks})
+
+
 # ==========================================
 # GitHub Auto-Updater System
 # ==========================================
-CURRENT_VERSION = "3.8.0"
+CURRENT_VERSION = "3.9.0"
 DEFAULT_GITHUB_REPO = "m7kor/Majra"
 AUTO_UPDATE_DELAY = 20        # seconds after startup before the first check
 AUTO_UPDATE_INTERVAL = 30 * 60  # seconds between automatic checks
@@ -792,6 +1071,7 @@ def start_auto_updater(delay=AUTO_UPDATE_DELAY, interval=AUTO_UPDATE_INTERVAL):
 
 if __name__ == '__main__':
     start_auto_updater()
+    start_engine_updater()
     print("==================================================")
     print(" مَجْرَى — استوديو تحميل يوتيوب قيد التشغيل الآن")
     print(" http://127.0.0.1:5000")

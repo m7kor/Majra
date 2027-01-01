@@ -15,10 +15,12 @@ update_signing_key.txt
 *.ed25519
 *.pem
 
-# PyInstaller build artifacts
+# PyInstaller / Debian / extension build artifacts
 build/
 dist/
+dist_linux/
 *.spec.bak
+*.deb
 
 # Executable is published via GitHub Releases, not tracked in git
 /Majra.exe

@@ -38,8 +38,12 @@ def find_free_port() -> int:
     s.close()
     return port
 
-# Locate Chromium browser (Edge or Chrome) for native App Mode
+# Locate a Chromium-based browser for native App Mode (Windows / Linux / macOS)
 def find_browser_exe() -> str:
+    import shutil
+    override = os.environ.get("MAJRA_BROWSER", "").strip()
+    if override and os.path.exists(override):
+        return override
     candidates = [
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
@@ -47,11 +51,44 @@ def find_browser_exe() -> str:
         r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
         os.path.expanduser(r"~\AppData\Local\Microsoft\Edge\Application\msedge.exe"),
         os.path.expanduser(r"~\AppData\Local\Google\Chrome\Application\chrome.exe"),
+        "/usr/bin/google-chrome",
+        "/usr/bin/google-chrome-stable",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        "/usr/bin/microsoft-edge",
+        "/usr/bin/microsoft-edge-stable",
+        "/usr/bin/brave-browser",
+        "/snap/bin/chromium",
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
     ]
     for p in candidates:
         if os.path.exists(p):
             return p
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser",
+                 "microsoft-edge", "microsoft-edge-stable", "brave-browser"):
+        found = shutil.which(name)
+        if found:
+            return found
     return ""
+
+
+def build_app_window_command(browser_exe: str, url: str, profile_dir: str, port: int):
+    if "firefox" in os.path.basename(browser_exe).lower():
+        return [browser_exe, "-no-remote", "-profile", profile_dir, "--new-window", url]
+    return [
+        browser_exe,
+        f"--app={url}",
+        f"--user-data-dir={profile_dir}",
+        "--window-size=1360,900",
+        "--window-position=60,30",
+        "--disable-features=Translate,CalculateNativeWinOcclusion,IntensiveWakeUpThrottling,ThrottleDisplayNoneAndVisibilityHiddenCrossOriginIframes",
+        "--disable-background-timer-throttling",
+        "--disable-backgrounding-occluded-windows",
+        "--disable-renderer-backgrounding",
+        "--disable-extensions",
+        "--no-first-run",
+    ]
 
 def wait_for_server(port: int, timeout: float = 8.0) -> bool:
     start_time = time.time()
@@ -108,6 +145,12 @@ def main():
     except Exception:
         log_exc("start_auto_updater failed")
 
+    # Periodic yt-dlp engine refresh from PyPI (verified wheels, applied on next start)
+    try:
+        server.start_engine_updater()
+    except Exception:
+        log_exc("start_engine_updater failed")
+
     browser_exe = find_browser_exe()
 
     if getattr(sys, 'frozen', False):
@@ -128,19 +171,7 @@ def main():
 
     if browser_exe:
         # Launch dedicated Standalone Desktop App Window (No address bar, no tabs, no browser UI)
-        cmd = [
-            browser_exe,
-            f"--app=http://127.0.0.1:{port}",
-            f"--user-data-dir={profile_dir}",
-            "--window-size=1280,840",
-            "--window-position=80,40",
-            "--disable-features=Translate,CalculateNativeWinOcclusion,IntensiveWakeUpThrottling,ThrottleDisplayNoneAndVisibilityHiddenCrossOriginIframes",
-            "--disable-background-timer-throttling",
-            "--disable-backgrounding-occluded-windows",
-            "--disable-renderer-backgrounding",
-            "--disable-extensions",
-            "--no-first-run"
-        ]
+        cmd = build_app_window_command(browser_exe, f"http://127.0.0.1:{port}", profile_dir, port)
         proc = subprocess.Popen(cmd)
 
         # Monitor the actual window process: the server stays alive as long as the window is open

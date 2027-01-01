@@ -1,0 +1,72 @@
+name: Build & Release Browser Extensions
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'extensions/**'
+      - 'scripts/build_extensions.py'
+      - '.github/workflows/extensions-release.yml'
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+    paths:
+      - 'extensions/**'
+      - 'scripts/build_extensions.py'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional existing tag to attach extension zips to (e.g. v3.9.0)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package-extensions:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+
+      - name: Sync shared sources into Chrome/Firefox folders and build zips
+        run: python scripts/build_extensions.py --zip
+
+      - name: Validate manifests are valid JSON
+        run: |
+          python -c "import json; [json.load(open(p, encoding='utf-8')) for p in ['extensions/chrome/manifest.json', 'extensions/firefox/manifest.json']]; print('manifests ok')"
+
+      - name: Upload extension zips
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: majra-browser-extensions
+          path: dist/extensions/*.zip
+          if-no-files-found: error
+
+  release:
+    needs: package-extensions
+    if: startsWith(github.ref, 'refs/tags/') || inputs.release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download extension zips
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: majra-browser-extensions
+          path: dist/extensions
+
+      - name: Publish extensions to GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          tag_name: ${{ inputs.release_tag != '' && inputs.release_tag || github.ref_name }}
+          files: dist/extensions/*.zip
+          generate_release_notes: true

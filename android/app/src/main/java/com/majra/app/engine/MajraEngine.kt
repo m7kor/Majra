@@ -105,10 +105,13 @@ class MajraEngine(
                 refreshStats()
             }
         }
-        // Auto-check yt-dlp update once every 24h in background so YouTube/Instagram don't break
+        // Auto-check yt-dlp update periodically (stamp-limited to once per 24h) so extractors stay fresh
         scope.launch {
             delay(4000)
-            maybeAutoUpdateYtDlp()
+            while (isActive) {
+                maybeAutoUpdateYtDlp()
+                delay(6L * 60L * 60L * 1000L)
+            }
         }
         // Recover interrupted/pending downloads from last session (Parabolic RecoverableDownload pattern)
         scope.launch {
@@ -193,6 +196,15 @@ class MajraEngine(
 
     private suspend fun recoverPendingQueue() {
         val recovered = readPersistedQueue()
+        // Remove stale working directories whose jobs are no longer tracked.
+        runCatching {
+            val keep = recovered.map { it.id }.toSet()
+            workRoot.listFiles()?.forEach { dir ->
+                if (dir.isDirectory && dir.name !in keep && !runningIds.contains(dir.name)) {
+                    dir.deleteRecursively()
+                }
+            }
+        }
         if (recovered.isEmpty()) return
         Log.i(TAG, "Recovering ${recovered.size} pending download(s) from previous session")
         var restored = 0
@@ -1411,8 +1423,9 @@ class MajraEngine(
                     jobRequests.remove(jobId)
                     persistQueueLocked()
                 }
+                // Keep partial .part files after a timeout so the resumed job continues from where it stopped.
+                runCatching { jobDir.deleteRecursively() }
             }
-            runCatching { jobDir.deleteRecursively() }
             if (!foregroundStopped) {
                 pumpQueue()
                 refreshStats()

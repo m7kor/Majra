@@ -2,10 +2,10 @@
 
 ![Majra](assets/banner.png)
 
-> **تنزيل فيديوهات YouTube وTikTok وInstagram بواجهة عربية على Windows.**
+> **استوديو تحميل الوسائط من YouTube وTikTok وInstagram وX — لواجهة عربية حديثة على Windows وLinux (Debian/Ubuntu) وAndroid مع إضافات Chrome وFirefox.**
 
-![Version](https://img.shields.io/badge/version-2.5.0-crimson.svg)
-![Platform](https://img.shields.io/badge/platform-Windows-blue.svg)
+![Version](https://img.shields.io/badge/version-3.9.0-crimson.svg)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Android-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10%2B-green.svg)
 ![License](https://img.shields.io/badge/license-MIT-purple.svg)
 
@@ -102,7 +102,45 @@ python -m unittest discover -s tests -v
 
 ---
 
-## 📱 نسخة Android (`android/` — v3.1.0)
+## ✨ جديد في v3.9.0
+
+### 1) واجهة جديدة بالكامل (Windows + Linux)
+- تصميم **Majra Studio** الجديد: خلفية أوبسيديان مع توهجات شفقية، بطاقات زجاجية، شريط إحصاءات حي مع رسم سرعة لحظي، وتخطيط متجاوب مع شاشات الجوال.
+- لوحة تحليل جديدة: جودات مرتبة، أنماط التحميل، صيغ الصوت، الحاوية، الترجمة، القص الدقيق، اسم الملف، وملخص فوري للحجم/المدة.
+- **اقتراح ذكي من الحافظة**: الصق أي رابط في أي مكان وسيبدأ التحليل تلقائيًا.
+- **تحميل دفعي**: ألصق عدة روابط بأسطر منفصلة وسيُحلَّل الأول وتُضاف البقية للطابور تلقائيًا.
+- إعدادات مقسّمة: الحفظ والسرعة، الإشعارات، التحديثات والأمان، محرك yt-dlp، الفحص المسبق، إضافة المتصفح، ومنطقة الخطر.
+- مكتبة/سجل محسّن مع بحث وفلاتر (مكتمل/فشل/ملغى) وأزرار تشغيل ومجلد ونسخ وإعادة تحميل.
+
+### 2) محرك تحميل يتحدث ذاتيًا
+- تحديث دوري (يوميًا) لمحرك **yt-dlp** من PyPI: تنزيل الـ wheel الرسمي، التحقق من SHA-256 المنشور على PyPI، استخراج آمن، ثم تفعيل الإصدار الجديد تلقائيًا عند إعادة التشغيل — دون صلاحيات مدير.
+- زر تحديث يدوي + عرض الإصدار وآخر فحص + سجل الفحص المسبق (FFmpeg / ffprobe / Node.js / yt-dlp / المساحة / صلاحيات الحفظ).
+- Android: تحديث yt-dlp يعمل الآن في حلقة دورية (فحص يومي فعلي) مع استئناف الملفات الجزئية بعد مهلة خدمة Android 15 بدل حذفها.
+
+### 3) إضافات المتصفح (Chrome + Firefox)
+- مجلد [`extensions/`](extensions/): إضافة MV3 لجوجل كروم/إيدج وفايرفوكس.
+- ربط آمن برمز **Pairing Key** من إعدادات التطبيق (بدون كشف رمز الجلسة الداخلي).
+- تحليل الفيديو داخل النافذة المنبثقة، اختيار الجودة أو الصوت فقط، زر «تنزيل عبر مَجْرَى»، وقائمة سياق «إرسال إلى مَجْرَى» لأي رابط أو صفحة.
+- بناء تلقائي لحزم ZIP عبر [`.github/workflows/extensions-release.yml`](.github/workflows/extensions-release.yml).
+
+### 4) نسخة Linux (Debian / Ubuntu)
+- حزمة `.deb` رسمية تُبنى عبر [`.github/workflows/linux-build.yml`](.github/workflows/linux-build.yml) باستخدام PyInstaller (تعمل على Debian 12/Ubuntu 22.04+).
+- الملفات المصدرية: [`linux/`](linux/) (`build_deb.sh`، `majra.desktop`، الأيقونة) و[`Majra-linux.spec`](Majra-linux.spec).
+- بناء محلي:
+```bash
+bash linux/build_deb.sh 3.9.0 dist/Majra
+sudo apt install ./dist_linux/majra_3.9.0_amd64.deb
+```
+- تعتمد الحزمة على `ffmpeg` و`xdg-utils` وتوصي بـ `chromium` (أو أي متصفح Chromium) و`nodejs`.
+
+### 5) صلابة أمنية إضافية
+- ربط الإضافة يمر عبر رمز مستقبل منفصل مع رؤوس CORS محصورة على أصول الإضافات؛ رمز الجلسة الداخلي لا يُشارك مع الإضافات.
+- تحديث المحرك يتحقق من بصمة SHA-256 المنشورة على PyPI ويرفض أي wheel لا يطابقها أو يحتوي مسارات غير آمنة.
+- إضافة `MAJRA_UPDATE_SIGNING_KEY` كسر GitHub Secret لتوقيع بيانات التحديث تلقائيًا عند نشر Tags.
+
+---
+
+## 📱 نسخة Android (`android/` — v3.9.0)
 
 تمت إضافة بورت أصلي ومتكامل لتطبيق **مَجْرَى (Majra)** لنظام Android داخل مجلد [`android/`](android/):
 

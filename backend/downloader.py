@@ -9,6 +9,15 @@ import shutil
 import threading
 import subprocess
 from typing import Dict, Any, List, Optional
+
+# Activate a self-updated yt-dlp engine (if one was installed from PyPI) before
+# importing yt-dlp so the newer extractors take precedence over the bundled copy.
+try:
+    from backend import engine_updater as _engine_updater
+    _engine_updater.activate()
+except Exception:
+    _engine_updater = None
+
 import yt_dlp
 
 MAX_QUEUE_SIZE = 100
@@ -101,13 +110,23 @@ class MajraEngine:
         self.max_concurrent = 3
         self.speed_limit_mb = 0 # 0 = unlimited
         self.auto_update = True
+        self.auto_update_engine = True
         self.github_repo = 'm7kor/Majra'
         self._analyze_sem = threading.BoundedSemaphore(MAX_ANALYZE_CONCURRENT)
         self.default_output_dir = os.path.join(os.path.expanduser('~'), 'Downloads', 'Majra')
         os.makedirs(self.default_output_dir, exist_ok=True)
 
         self._lock = threading.RLock()
-        self.state_dir = os.path.abspath(state_dir or os.environ.get('MAJRA_DATA_DIR') or os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'Majra'))
+        if state_dir:
+            _resolved_state_dir = state_dir
+        elif os.environ.get('MAJRA_DATA_DIR'):
+            _resolved_state_dir = os.environ['MAJRA_DATA_DIR']
+        elif os.name == 'nt' or os.environ.get('LOCALAPPDATA'):
+            _resolved_state_dir = os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'Majra')
+        else:
+            _xdg = os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share')
+            _resolved_state_dir = os.path.join(_xdg, 'majra')
+        self.state_dir = os.path.abspath(_resolved_state_dir)
         os.makedirs(self.state_dir, exist_ok=True)
         try:
             with open(os.path.join(self.state_dir, 'state.json'), encoding='utf-8') as stream:
@@ -270,6 +289,7 @@ class MajraEngine:
             'maxConcurrent': self.max_concurrent,
             'speedLimit': self.speed_limit_mb,
             'autoUpdate': self.auto_update,
+            'autoUpdateEngine': self.auto_update_engine,
             'githubRepo': self.github_repo,
         }
 
@@ -290,10 +310,16 @@ class MajraEngine:
             if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo):
                 raise ValueError('صيغة مستودع GitHub غير صحيحة. يجب أن تكون username/repo')
             github_repo = repo
+        auto_update_engine = self.auto_update_engine
+        if 'autoUpdateEngine' in data:
+            if not isinstance(data['autoUpdateEngine'], bool):
+                raise ValueError('إعداد التحديث التلقائي للمحرك غير صالح')
+            auto_update_engine = data['autoUpdateEngine']
         os.makedirs(path, exist_ok=True)
         with self._lock:
             self.default_output_dir, self.max_concurrent, self.speed_limit_mb = path, concurrent, speed
             self.auto_update, self.github_repo = auto_update, github_repo
+            self.auto_update_engine = auto_update_engine
             self._save_state()
 
     def clear_history(self):
