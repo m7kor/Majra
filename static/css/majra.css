@@ -357,6 +357,20 @@ a{color:inherit;text-decoration:none}
 .bar i{display:block;height:100%;width:0;background:var(--accent-grad);border-radius:inherit;transition:width .3s}
 .modal-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
 
+/* in-app update notification banner */
+.update-banner{position:fixed;left:22px;bottom:22px;z-index:96;width:min(470px,92vw);display:flex;align-items:flex-start;gap:12px;padding:15px 16px;border-radius:20px;background:var(--surface-solid);border:1px solid var(--accent);box-shadow:0 22px 60px rgba(0,0,0,.5),0 0 0 4px var(--accent-dim);animation:rise .3s ease}
+.ub-icon{width:42px;height:42px;border-radius:14px;background:var(--accent-grad);color:#fff;display:grid;place-items:center;flex:none;box-shadow:0 8px 22px var(--accent-glow)}
+.ub-icon .ic{width:21px;height:21px}
+.ub-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.ub-title{font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ub-text{font-size:11.5px;color:var(--text2);line-height:1.65}
+.ub-progress{margin-top:5px;display:flex;flex-direction:column;gap:5px}
+.ub-progress .progress-line{font-size:10.5px;margin:0;display:flex;justify-content:space-between;gap:8px}
+.ub-actions{display:flex;flex-direction:column;align-items:center;gap:6px;flex:none}
+.ub-actions .icon-btn{width:28px;height:28px;border-radius:9px}
+.ub-actions .icon-btn .ic{width:14px;height:14px}
+@media (max-width:720px){.update-banner{left:12px;right:12px;bottom:12px;width:auto}}
+
 /* toasts */
 .toasts{position:fixed;bottom:20px;right:20px;z-index:100;display:flex;flex-direction:column;gap:9px;max-width:min(380px,92vw)}
 .toast{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border-radius:15px;background:var(--surface-solid);border:1px solid var(--line2);box-shadow:var(--shadow);border-inline-start:3px solid var(--tc,var(--accent));animation:rise .25s ease;font-size:12.5px}

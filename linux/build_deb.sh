@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${1:-3.9.2}"
+VERSION="${1:-3.9.3}"
 VERSION="${VERSION#v}"
 BINARY="${2:-$ROOT/dist/Majra}"
 OUT_DIR="$ROOT/dist_linux"

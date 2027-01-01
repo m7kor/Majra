@@ -267,7 +267,8 @@ def _progress_payload():
             'total_speed': total_speed,
             'total_speed_mb': round(total_speed / (1024 * 1024), 2),
             'session_bytes': session_bytes
-        }
+        },
+        'update': _pending_update_public(),
     }
 
 @app.route('/api/progress', methods=['GET'])
@@ -673,7 +674,7 @@ def api_preflight():
 # ==========================================
 # GitHub Auto-Updater System
 # ==========================================
-CURRENT_VERSION = "3.9.2"
+CURRENT_VERSION = "3.9.3"
 DEFAULT_GITHUB_REPO = "m7kor/Majra"
 AUTO_UPDATE_DELAY = 20        # seconds after startup before the first check
 AUTO_UPDATE_INTERVAL = 30 * 60  # seconds between automatic checks
@@ -707,8 +708,37 @@ update_progress = {
     'new_version': ''
 }
 
-auto_update_failures = {}   # version tag -> number of failed automatic download attempts
+auto_update_failures = {}   # kept for backward compatibility with older status consumers
 auto_update_thread = None   # handle of the background auto-update loop
+
+# Verified update waiting for the user to click "تحديث الآن" inside the app.
+pending_update = None
+pending_update_lock = threading.Lock()
+
+
+def _set_pending_update(info):
+    global pending_update
+    if not isinstance(info, dict) or not info.get('has_update') or not info.get('update_verified') or not info.get('download_url'):
+        with pending_update_lock:
+            pending_update = None
+        return
+    with pending_update_lock:
+        pending_update = {
+            'has_update': True,
+            'latest_version': info.get('latest_version') or '',
+            'current_version': info.get('current_version') or '',
+            'title': info.get('title') or '',
+            'notes': info.get('notes') or '',
+            'asset_size': info.get('asset_size') or 0,
+            'download_url': info.get('download_url') or '',
+            'update_verified': True,
+            'install_supported': bool(info.get('install_supported')),
+        }
+
+
+def _pending_update_public():
+    with pending_update_lock:
+        return dict(pending_update) if pending_update else None
 
 
 class UpdateCheckError(Exception):
@@ -828,6 +858,7 @@ def fetch_update_info(repo=DEFAULT_GITHUB_REPO):
             rel = json.loads(resp.read().decode('utf-8'))
     except urllib.error.HTTPError as e:
         if e.code == 404:
+            _set_pending_update(None)
             return {
                 'ok': True,
                 'has_update': False,
@@ -892,7 +923,7 @@ def fetch_update_info(repo=DEFAULT_GITHUB_REPO):
             + (f' ({unverified_reason})' if unverified_reason else '')
         )
 
-    return {
+    result = {
         'install_supported': bool(getattr(sys, 'frozen', False)),
         'ok': True,
         'has_update': has_update,
@@ -909,6 +940,8 @@ def fetch_update_info(repo=DEFAULT_GITHUB_REPO):
         'repo': repo,
         'message': message,
     }
+    _set_pending_update(result)
+    return result
 
 @app.route('/api/update/check', methods=['POST'])
 def api_update_check():
@@ -1092,17 +1125,22 @@ def api_update_install():
 def api_update_status():
     return jsonify(update_progress)
 
+
+@app.route('/api/update/available', methods=['GET'])
+def api_update_available():
+    return jsonify({'ok': True, 'update': _pending_update_public()})
+
+
 def auto_update_tick():
-    """One automatic pass: if GitHub has a newer release, download and install it now."""
+    """One automatic pass: detect a newer signed release and publish it to the in-app
+    notification banner. Installation only starts when the user clicks the banner
+    (POST /api/update/install), never silently in the background."""
     if not getattr(sys, 'frozen', False):
-        return  # running from source: the interface shows the update notice instead
+        _set_pending_update(None)
+        return
     st = engine.settings()
     if not st.get('autoUpdate', True):
         return
-    if update_progress['status'] in ('downloading', 'ready'):
-        return
-    if any(j.status in ('queued', 'meta', 'downloading', 'merging') for j in list(engine.jobs.values())):
-        return  # never replace the program while a download is running
     try:
         info = fetch_update_info(st.get('githubRepo') or DEFAULT_GITHUB_REPO)
     except UpdateCheckError:
@@ -1111,17 +1149,8 @@ def auto_update_tick():
         return
     record = verified_updates.get(info['download_url'])
     if not isinstance(record, dict) or record.get('version') != info.get('latest_version'):
-        return  # never auto-install an update that lacks a verified signed manifest
-    tag = info['latest_version']
-    if update_progress['status'] == 'error' and update_progress.get('new_version') == tag:
-        if auto_update_failures.get(tag, 0) >= AUTO_UPDATE_MAX_FAILURES:
-            return  # this release failed too many times; stop retrying it
-        auto_update_failures[tag] = auto_update_failures.get(tag, 0) + 1
-    with update_lock:
-        if update_progress['status'] in ('downloading', 'ready'):
-            return
-        update_progress['status'] = 'downloading'
-        threading.Thread(target=_run_download_update, args=(info['download_url'], tag), daemon=True).start()
+        return  # never offer an update that lacks a verified signed manifest
+    _set_pending_update(info)
 
 def _auto_update_loop(delay, interval):
     time.sleep(delay)

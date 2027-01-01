@@ -59,7 +59,7 @@ document.documentElement.dataset.theme=(t==='light')?'light':'dark';}catch(e){do
         <b>مَجْرَى</b>
         <span>استوديو الوسائط</span>
       </div>
-      <span class="pill version-pill">v3.9.2</span>
+      <span class="pill version-pill">v3.9.3</span>
     </div>
     <div class="topbar-actions">
       <div class="live-chip" id="hdrChip" title="حالة المحرك">
@@ -80,6 +80,22 @@ document.documentElement.dataset.theme=(t==='light')?'light':'dark';}catch(e){do
     </div>
   </div>
 </header>
+
+<div id="updateBanner" class="update-banner" hidden role="alert">
+  <div class="ub-icon"><svg class="ic"><use href="#i-download"/></svg></div>
+  <div class="ub-body">
+    <div class="ub-title">يتوفر تحديث جديد <span class="pill accent-pill" id="ubVersion"></span></div>
+    <div class="ub-text" id="ubText">اضغط «تحديث الآن» ليُنزَّل التحديث ويُثبَّت تلقائيًا داخل التطبيق دون فتح أي موقع.</div>
+    <div class="ub-progress" id="ubProgress" hidden>
+      <div class="progress-line"><span id="ubLabel">جارٍ تنزيل التحديث والتحقق من التوقيع…</span><b id="ubPct">0%</b></div>
+      <div class="bar"><i id="ubBar"></i></div>
+    </div>
+  </div>
+  <div class="ub-actions">
+    <button class="btn btn-primary btn-sm" id="btnUbInstall"><svg class="ic"><use href="#i-refresh"/></svg><span>تحديث الآن</span></button>
+    <button class="icon-btn" id="btnUbClose" title="لاحقًا"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+</div>
 
 <main class="shell">
   <section class="hero">
@@ -282,7 +298,7 @@ document.documentElement.dataset.theme=(t==='light')?'light':'dark';}catch(e){do
   </div>
 
   <footer class="footer">
-    <span>مَجْرَى v3.9.2 — مبني للمسرعة والخصوصية. كل شيء يعمل محليًا على جهازك.</span>
+    <span>مَجْرَى v3.9.3 — مبني للمسرعة والخصوصية. كل شيء يعمل محليًا على جهازك.</span>
     <span class="footer-dot"></span>
     <span>تحديثات موقّعة تشفيريًا</span>
   </footer>

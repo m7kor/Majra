@@ -436,6 +436,7 @@ function applyProgress(data) {
   if ($('#hdrState')) $('#hdrState').textContent = active > 0 ? `يعمل · ${active}` : (queued > 0 ? `منتظر · ${queued}` : 'جاهز');
   const historyJSON = JSON.stringify(serverHistory);
   if (historyJSON !== lastHistoryJSON) { lastHistoryJSON = historyJSON; renderHistory(serverHistory); }
+  if (data.update && data.update.has_update) showUpdateBanner(data.update);
 }
 let knownDoneIds = new Set(), progressInitialized = false, polling = false, lastHistoryJSON = '';
 
@@ -874,6 +875,93 @@ async function loadExtensionStatus() {
 
 /* ---------- app updates ---------- */
 let updateData = null;
+let availableUpdate = null;
+let bannerInstalling = false;
+let dismissedUpdateVersion = '';
+
+function showUpdateBanner(info, force) {
+  if (!info || !info.has_update || !info.update_verified || !info.download_url) return;
+  if (bannerInstalling) return;
+  if (!force && dismissedUpdateVersion && dismissedUpdateVersion === info.latest_version) return;
+  const banner = $('#updateBanner');
+  if (!banner) return;
+  availableUpdate = info;
+  $('#ubVersion').textContent = info.latest_version || '';
+  $('#ubText').textContent = 'اضغط «تحديث الآن» ليُنزَّل التحديث ويُثبَّت تلقائيًا داخل التطبيق دون فتح أي موقع.';
+  $('#ubProgress').hidden = true;
+  const btn = $('#btnUbInstall');
+  btn.style.display = '';
+  btn.disabled = false;
+  btn.querySelector('span').textContent = 'تحديث الآن';
+  banner.hidden = false;
+}
+
+async function startBannerUpdate() {
+  if (!availableUpdate || bannerInstalling) return;
+  bannerInstalling = true;
+  manualInstall = true;
+  const btn = $('#btnUbInstall');
+  btn.disabled = true;
+  btn.querySelector('span').textContent = 'جارٍ التحديث…';
+  $('#ubProgress').hidden = false;
+  $('#ubBar').style.width = '0%';
+  $('#ubPct').textContent = '0%';
+  $('#ubLabel').textContent = 'جارٍ تنزيل التحديث والتحقق من التوقيع…';
+  $('#ubText').textContent = 'لا تغلق التطبيق — سيُعاد تشغيله تلقائيًا بعد اكتمال التثبيت.';
+  try {
+    const res = await fetch('/api/update/install', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ download_url: availableUpdate.download_url, version: availableUpdate.latest_version }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || !d.ok) throw new Error(d.error || 'تعذر بدء التحديث');
+    toast('info', 'جارٍ تحديث مَجْرَى', `تنزيل الإصدار ${availableUpdate.latest_version} والتحقق من التوقيع…`);
+    const timer = setInterval(async () => {
+      try {
+        const s = await (await fetch('/api/update/status')).json();
+        if (s.percent !== undefined) {
+          const pct = Math.max(0, Math.min(100, Math.round(s.percent || 0)));
+          $('#ubBar').style.width = pct + '%';
+          $('#ubPct').textContent = pct + '%';
+        }
+        if (s.status === 'ready') {
+          clearInterval(timer);
+          $('#ubBar').style.width = '100%';
+          $('#ubPct').textContent = '100%';
+          $('#ubLabel').textContent = 'اكتمل التحديث! جارٍ إعادة تشغيل التطبيق بالنسخة الجديدة…';
+          btn.style.display = 'none';
+          $('#ubText').textContent = 'سيُعاد فتح التطبيق تلقائيًا خلال لحظات.';
+          toast('ok', 'تم التحديث بنجاح', 'جارٍ إعادة تشغيل التطبيق تلقائيًا…');
+        } else if (s.status === 'error') {
+          clearInterval(timer);
+          bannerInstalling = false;
+          $('#ubLabel').textContent = 'فشل التحديث: ' + (s.error || 'خطأ غير معروف');
+          btn.disabled = false;
+          btn.querySelector('span').textContent = 'إعادة المحاولة';
+          toast('err', 'فشل التحديث', s.error || '');
+        }
+      } catch (e) {}
+    }, 500);
+  } catch (err) {
+    bannerInstalling = false;
+    btn.disabled = false;
+    btn.querySelector('span').textContent = 'تحديث الآن';
+    $('#ubProgress').hidden = false;
+    $('#ubLabel').textContent = err.message || 'تعذر بدء التحديث';
+    toast('err', 'فشل التحديث', err.message || '');
+  }
+}
+
+function bindUpdateBanner() {
+  if ($('#btnUbInstall')) $('#btnUbInstall').onclick = startBannerUpdate;
+  if ($('#btnUbClose')) $('#btnUbClose').onclick = () => {
+    if (bannerInstalling) return;
+    if (availableUpdate) dismissedUpdateVersion = availableUpdate.latest_version || '';
+    $('#updateBanner').hidden = true;
+  };
+}
+
 let updWatchStatus = 'idle', updWatchStarted = false, manualInstall = false;
 
 async function checkUpdate(manual = false) {
@@ -894,15 +982,20 @@ async function checkUpdate(manual = false) {
     if (data.has_update) {
       updateData = data;
       const unverified = data.update_verified === false || !data.download_url;
-      if (msgEl) msgEl.innerHTML = `<span class="inline-msg ${unverified ? 'warn' : 'ok'}">${esc(unverified ? (data.message || `يتوفر إصدار ${data.latest_version} لكنه غير موقّع`) : `يتوفر تحديث جديد موقّع: ${data.latest_version}`)}</span>`;
       if (unverified) {
+        if (msgEl) msgEl.innerHTML = `<span class="inline-msg warn">${esc(data.message || `يتوفر إصدار ${data.latest_version} لكنه غير موقّع`)}</span>`;
         showUpdateModal(data);
-        if (manual) toast('warn', `إصدار ${data.latest_version} غير موقّع`, 'نزّله يدويًا من صفحة الإصدارات');
-      } else if (data.install_supported !== false && settings.autoCheckUpdate !== false && !manual) {
-        toast('info', `يتوفر تحديث جديد (${data.latest_version})`, 'سيُنزَّل ويُثبَّت تلقائيًا بعد التحقق من التوقيع...');
+        if (manual) toast('warn', `إصدار ${data.latest_version} غير موقّع`, 'تخطّينا التحديث التلقائي لأسباب أمنية');
+        return;
+      }
+      if (msgEl) msgEl.innerHTML = `<span class="inline-msg ok">يتوفر تحديث جديد موقّع: ${esc(data.latest_version)} — اضغط «تحديث الآن» في الإشعار</span>`;
+      if (data.install_supported !== false) {
+        dismissedUpdateVersion = '';
+        showUpdateBanner(data, true);
+        if (manual) toast('ok', `يتوفر تحديث جديد (${data.latest_version})`, 'اضغط «تحديث الآن» في الإشعار للتحديث فورًا');
       } else {
         showUpdateModal(data);
-        if (manual) toast('ok', `يتوفر تحديث جديد (${data.latest_version})`, 'انقر لتثبيت التحديث الآن');
+        if (manual) toast('info', `يتوفر تحديث جديد (${data.latest_version})`, 'التحديث داخل التطبيق متاح للنسخة التنفيذية فقط');
       }
     } else {
       const msg = data.message || `أنت على أحدث إصدار بالفعل (${data.current_version})`;
@@ -918,11 +1011,13 @@ async function checkUpdate(manual = false) {
 function showUpdateModal(data) {
   $('#updVer').textContent = data.latest_version || '';
   $('#updTitle').textContent = data.title || `تحديث جديد (${data.latest_version || ''})`;
-  $('#updNotes').textContent = data.notes || data.message || 'تحسينات وإصلاحات عامة في الأداء والسرعة.';
-  $('#btnGithubRelease').href = data.html_url || `https://github.com/${settings.githubRepo || DEFAULT_SETTINGS.githubRepo}/releases`;
+  const verified = !!(data.update_verified !== false && data.download_url);
+  $('#updNotes').textContent = verified ? (data.notes || 'تحسينات وإصلاحات عامة في الأداء والسرعة.') : (data.message || 'يتوفر إصدار جديد لكنه لا يحمل بيان توقيع صالحًا، لذلك لن يُثبَّت تلقائيًا حفاظًا على أمان جهازك.');
+  const gh = $('#btnGithubRelease');
+  if (gh) gh.style.display = 'none';
   const applyBtn = $('#btnApplyUpdate');
-  if (!data.download_url || data.install_supported === false) applyBtn.style.display = 'none';
-  else { applyBtn.style.display = 'inline-flex'; applyBtn.disabled = false; if ($('#btnApplyUpdateText')) $('#btnApplyUpdateText').textContent = 'تثبيت التحديث'; }
+  if (!verified || data.install_supported === false) applyBtn.style.display = 'none';
+  else { applyBtn.style.display = 'inline-flex'; applyBtn.disabled = false; if ($('#btnApplyUpdateText')) $('#btnApplyUpdateText').textContent = 'تحديث الآن'; }
   if ($('#updProgressBox')) $('#updProgressBox').hidden = true;
   $('#updateModal').hidden = false;
 }
@@ -991,6 +1086,7 @@ function bindUpdateModal() {
   setTheme(document.documentElement.dataset.theme || 'dark');
   initEvents();
   bindUpdateModal();
+  bindUpdateBanner();
   applySettingsUI();
   loadServerSettings();
   loadEngineStatus();

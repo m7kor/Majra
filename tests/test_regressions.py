@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 import urllib.error
 from email.message import Message
@@ -719,7 +720,7 @@ class UpdateInfoTests(unittest.TestCase):
 
 
 class AutoUpdateTests(unittest.TestCase):
-    """The background loop must only install verified releases when it is safe to do so."""
+    """Background checks only publish an in-app notification; installation happens on click."""
 
     @classmethod
     def setUpClass(cls):
@@ -727,6 +728,7 @@ class AutoUpdateTests(unittest.TestCase):
         os.environ['MAJRA_DATA_DIR'] = cls.tmp.name
         import server
         cls.server = server
+        cls.client = server.app.test_client()
 
     @classmethod
     def tearDownClass(cls):
@@ -734,9 +736,15 @@ class AutoUpdateTests(unittest.TestCase):
 
     def setUp(self):
         s = self.server
-        self._saved = (s.update_progress.copy(), dict(s.auto_update_failures), dict(s.verified_updates))
+        self._saved = (
+            s.update_progress.copy(),
+            dict(s.auto_update_failures),
+            dict(s.verified_updates),
+            s._pending_update_public(),
+        )
         s.update_progress.update({'status': 'idle', 'percent': 0, 'error': '', 'new_version': ''})
         s.auto_update_failures.clear()
+        s._set_pending_update(None)
         self.engine = s.engine
         self.engine.update_settings({'path': self.tmp.name, 'maxConcurrent': 2, 'speedLimit': 0, 'autoUpdate': True})
 
@@ -748,6 +756,7 @@ class AutoUpdateTests(unittest.TestCase):
         s.auto_update_failures.update(self._saved[1])
         s.verified_updates.clear()
         s.verified_updates.update(self._saved[2])
+        s._set_pending_update(self._saved[3])
         self.engine.update_settings({'path': self.tmp.name, 'maxConcurrent': 3, 'speedLimit': 0, 'autoUpdate': True})
 
     def _register(self, info, valid=True):
@@ -761,13 +770,10 @@ class AutoUpdateTests(unittest.TestCase):
                 'repo': 'm7kor/Majra',
             }
 
-    def _tick_with(self, info, frozen=True, active_job=False, register=True, valid=True):
-        import threading as th
+    def _tick_with(self, info, frozen=True, register=True, valid=True):
         s = self.server
         self._register(info, valid=valid) if register else None
-        started = th.Event()
-        job = DownloadJob('busy', {'url': 'https://youtu.be/x'})
-        job.status = 'downloading' if active_job else 'done'
+        started = threading.Event()
 
         def fake_run(url, ver):
             started.set()
@@ -775,45 +781,65 @@ class AutoUpdateTests(unittest.TestCase):
         with patch.object(s.sys, 'frozen', frozen, create=True), \
              patch.object(s, 'fetch_update_info', return_value=info), \
              patch.object(s, '_run_download_update', side_effect=fake_run):
-            if active_job:
-                s.engine.jobs['busy'] = job
-            try:
-                s.auto_update_tick()
-                return started.wait(2)
-            finally:
-                s.engine.jobs.pop('busy', None)
+            s.auto_update_tick()
+        return started.is_set()
 
-    def test_auto_install_starts_for_new_verified_release(self):
-        info = {'has_update': True, 'download_url': 'https://example.test/Majra.exe', 'latest_version': 'v9.9.9'}
-        self.assertTrue(self._tick_with(info))
+    def test_detects_verified_release_and_shows_in_app_notification_without_silent_install(self):
+        info = {
+            'ok': True, 'has_update': True, 'update_verified': True, 'download_url': 'https://example.test/Majra.exe',
+            'latest_version': 'v9.9.9', 'current_version': 'v3.9.2', 'title': 'Majra 9', 'asset_size': 150000,
+            'install_supported': True,
+        }
+        started = self._tick_with(info)
+        self.assertFalse(started)  # never downloads silently
+        pending = self.server._pending_update_public()
+        self.assertIsNotNone(pending)
+        self.assertEqual(pending['latest_version'], 'v9.9.9')
+        progress = self.client.get('/api/progress').json
+        self.assertEqual(progress['update']['latest_version'], 'v9.9.9')
+        self.assertEqual(self.client.get('/api/update/available').json['update']['latest_version'], 'v9.9.9')
 
-    def test_auto_install_refuses_unverified_release(self):
-        info = {'has_update': True, 'download_url': 'https://example.test/Majra.exe', 'latest_version': 'v9.9.9'}
+    def test_unverified_release_is_not_announced(self):
+        info = {'ok': True, 'has_update': True, 'update_verified': False, 'download_url': None, 'latest_version': 'v9.9.9'}
         self.assertFalse(self._tick_with(info, register=False))
-        self.assertNotEqual(self.server.update_progress['status'], 'downloading')
-        info2 = {'has_update': True, 'download_url': 'https://example.test/Majra2.exe', 'latest_version': 'v9.9.8'}
+        self.assertIsNone(self.server._pending_update_public())
+        info2 = {'ok': True, 'has_update': True, 'update_verified': True, 'download_url': 'https://example.test/Majra2.exe', 'latest_version': 'v9.9.8'}
         self.assertFalse(self._tick_with(info2, valid=False))
-        self.assertNotEqual(self.server.update_progress['status'], 'downloading')
+        self.assertIsNone(self.server._pending_update_public())
 
-    def test_auto_install_skipped_when_disabled_or_running_from_source(self):
-        info = {'has_update': True, 'download_url': 'https://example.test/Majra.exe', 'latest_version': 'v9.9.9'}
+    def test_notification_skipped_when_disabled_or_running_from_source(self):
+        info = {'ok': True, 'has_update': True, 'update_verified': True, 'download_url': 'https://example.test/Majra.exe', 'latest_version': 'v9.9.9'}
         self.engine.update_settings({'path': self.tmp.name, 'maxConcurrent': 2, 'speedLimit': 0, 'autoUpdate': False})
-        self.assertFalse(self._tick_with(info))
+        self._tick_with(info)
+        self.assertIsNone(self.server._pending_update_public())
         self.engine.update_settings({'path': self.tmp.name, 'maxConcurrent': 2, 'speedLimit': 0, 'autoUpdate': True})
-        self.assertFalse(self._tick_with(info, frozen=False))
+        self._tick_with(info, frozen=False)
+        self.assertIsNone(self.server._pending_update_public())
 
-    def test_auto_install_waits_for_active_downloads(self):
-        info = {'has_update': True, 'download_url': 'https://example.test/Majra.exe', 'latest_version': 'v9.9.9'}
-        self.assertFalse(self._tick_with(info, active_job=True))
-        self.assertNotEqual(self.server.update_progress['status'], 'downloading')
-        self.assertTrue(self._tick_with(info, active_job=False))
+    def test_install_endpoint_starts_download_when_user_clicks_update(self):
+        s = self.server
+        info = {'ok': True, 'has_update': True, 'update_verified': True, 'download_url': 'https://example.test/Majra.exe', 'latest_version': 'v9.9.9'}
+        self._register(info)
+        s._set_pending_update(dict(info, install_supported=True))
+        started = threading.Event()
 
-    def test_auto_install_gives_up_after_repeated_failures(self):
-        info = {'has_update': True, 'download_url': 'https://example.test/Majra.exe', 'latest_version': 'v9.9.9'}
-        self.server.update_progress['status'] = 'error'
-        self.server.update_progress['new_version'] = 'v9.9.9'
-        self.server.auto_update_failures['v9.9.9'] = self.server.AUTO_UPDATE_MAX_FAILURES
-        self.assertFalse(self._tick_with(info))
+        def fake_run(url, ver):
+            started.set()
+
+        token = {'X-Majra-Token': s.SESSION_TOKEN}
+        with patch.object(s.sys, 'frozen', True, create=True), \
+             patch.object(s, '_run_download_update', side_effect=fake_run):
+            res = self.client.post('/api/update/install', json={
+                'download_url': info['download_url'], 'version': info['latest_version']
+            }, headers=token)
+            self.assertEqual(res.status_code, 200)
+            self.assertTrue(res.json['ok'])
+            self.assertTrue(started.wait(2))
+        # missing session token is rejected
+        with patch.object(s.sys, 'frozen', True, create=True):
+            self.assertEqual(self.client.post('/api/update/install', json={
+                'download_url': info['download_url'], 'version': info['latest_version']
+            }).status_code, 403)
 
     def test_download_update_rejects_unregistered_url(self):
         s = self.server
