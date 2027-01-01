@@ -84,7 +84,7 @@ function extractUrls(text) {
 }
 
 /* ---------- constants ---------- */
-const DEFAULT_SETTINGS = { path: '~/Downloads/Majra', maxConcurrent: 3, speedLimit: 0, notify: 'sound', desktop: false, githubRepo: 'm7kor/Majra', autoCheckUpdate: true, autoUpdateEngine: true, cookiesBrowser: '' };
+const DEFAULT_SETTINGS = { path: '~/Downloads/Majra', maxConcurrent: 3, speedLimit: 0, notify: 'sound', desktop: false, githubRepo: 'm7kor/Majra', autoCheckUpdate: true, autoUpdateEngine: true, compatibleMp4: true, cookiesBrowser: '' };
 const AUDIO_FORMATS = [
   { id: 'mp3320', res: '320k', label: 'MP3', note: 'توافق واسع · جودة عالية', ext: 'mp3', kbps: 320 },
   { id: 'mp3192', res: '192k', label: 'MP3', note: 'حجم أقل', ext: 'mp3', kbps: 192 },
@@ -112,6 +112,7 @@ function settingsPayload() {
     githubRepo: (settings.githubRepo || DEFAULT_SETTINGS.githubRepo).trim(),
     autoUpdate: settings.autoCheckUpdate !== false,
     autoUpdateEngine: settings.autoUpdateEngine !== false,
+    compatibleMp4: settings.compatibleMp4 !== false,
     cookiesBrowser: settings.cookiesBrowser || '',
   };
 }
@@ -145,6 +146,7 @@ function applySettingsUI() {
   if ($('#setRepo')) $('#setRepo').value = settings.githubRepo || DEFAULT_SETTINGS.githubRepo;
   if ($('#swAutoCheck')) $('#swAutoCheck').checked = settings.autoCheckUpdate !== false;
   if ($('#swAutoEngine')) $('#swAutoEngine').checked = settings.autoUpdateEngine !== false;
+  if ($('#swCompatMp4')) $('#swCompatMp4').checked = settings.compatibleMp4 !== false;
   if ($('#cookiesBrowser')) $('#cookiesBrowser').value = settings.cookiesBrowser || '';
   const note = $('#setRepoNote');
   if (note) {
@@ -623,6 +625,11 @@ function initEvents() {
   });
   $('#swAutoCheck').addEventListener('change', (e) => { settings.autoCheckUpdate = e.target.checked; saveSettings(); });
   $('#swAutoEngine').addEventListener('change', (e) => { settings.autoUpdateEngine = e.target.checked; saveSettings(); });
+  $('#swCompatMp4').addEventListener('change', (e) => {
+    settings.compatibleMp4 = e.target.checked;
+    saveSettings();
+    toast('info', 'توافق MP4', e.target.checked ? 'سيتم إنتاج H.264/AAC متوافق مع TikTok وReels' : 'سيتم الحفاظ على الكوديك الأصلي والغلاف');
+  });
   $('#btnCheckUpdate').onclick = () => checkUpdate(true);
   $('#btnEngineUpdate').onclick = updateEngineNow;
   $('#cookiesBrowser').addEventListener('change', async (e) => {

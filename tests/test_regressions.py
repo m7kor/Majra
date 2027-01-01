@@ -138,6 +138,41 @@ class EngineTests(unittest.TestCase):
              patch('urllib.request.build_opener', return_value=FakeOpener([fake_http_error('https://x.com/user/status/123?s=20'), FakeResponse()])):
             self.assertEqual(MajraEngine._clean_twitter_url('https://t.co/abc'), 'https://x.com/user/status/123')
 
+    def test_mp4_compat_transcodes_video_and_keeps_faststart(self):
+        src = str(Path(self.tmp.name) / 'incompatible.mp4')
+        subprocess.run([
+            'ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=161x121:r=25:d=1',
+            '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1',
+            '-c:v', 'mpeg4', '-c:a', 'aac', '-shortest', src,
+        ], check=True)
+        before = os.path.getmtime(src)
+        self.engine._ensure_mp4_compatible(src)
+        after = os.path.getmtime(src)
+        self.assertNotEqual(before, after)
+        probe = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-show_streams', '-of', 'json', src]))
+        videos = [s for s in probe['streams'] if s['codec_type'] == 'video']
+        audios = [s for s in probe['streams'] if s['codec_type'] == 'audio']
+        self.assertEqual(len(videos), 1)
+        self.assertEqual(videos[0]['codec_name'], 'h264')
+        self.assertEqual(videos[0]['pix_fmt'], 'yuv420p')
+        self.assertEqual(int(videos[0]['width']) % 2, 0)
+        self.assertEqual(int(videos[0]['height']) % 2, 0)
+        self.assertEqual(audios[0]['codec_name'], 'aac')
+        with open(src, 'rb') as stream:
+            data = stream.read()
+        self.assertLess(data.find(b'moov'), data.find(b'mdat'))
+
+    def test_mp4_compat_leaves_compliant_file_untouched(self):
+        src = str(Path(self.tmp.name) / 'compatible.mp4')
+        subprocess.run([
+            'ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=160x120:r=25:d=1',
+            '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1',
+            '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', src,
+        ], check=True)
+        before = os.path.getmtime(src)
+        self.engine._ensure_mp4_compatible(src)
+        self.assertEqual(before, os.path.getmtime(src))
+
     def test_real_ffmpeg_trim_and_failure(self):
         path = str(Path(self.tmp.name) / 'sample.mp4')
         subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=160x120:r=25:d=3', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=3', '-c:v', 'libx264', '-c:a', 'aac', '-shortest', path], check=True)
@@ -339,6 +374,12 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(self.client.get('/api/cookies/status').json['has_cookies'])
         self.assertEqual(self._post('/api/cookies/clear', json={}).status_code, 200)
         self.assertFalse(self.client.get('/api/cookies/status').json['has_cookies'])
+
+    def test_compatible_mp4_setting_validation(self):
+        self.assertEqual(self._post('/api/settings', json={'compatibleMp4': 'yes'}).status_code, 400)
+        self.assertEqual(self._post('/api/settings', json={'compatibleMp4': False}).status_code, 200)
+        self.assertFalse(self.client.get('/api/settings').json['compatibleMp4'])
+        self._post('/api/settings', json={'compatibleMp4': True})
 
     def test_cookies_browser_setting_validation(self):
         self.assertEqual(self._post('/api/settings', json={'cookiesBrowser': 'not-a-browser'}).status_code, 400)

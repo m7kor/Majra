@@ -673,7 +673,7 @@ def api_preflight():
 # ==========================================
 # GitHub Auto-Updater System
 # ==========================================
-CURRENT_VERSION = "3.9.1"
+CURRENT_VERSION = "3.9.2"
 DEFAULT_GITHUB_REPO = "m7kor/Majra"
 AUTO_UPDATE_DELAY = 20        # seconds after startup before the first check
 AUTO_UPDATE_INTERVAL = 30 * 60  # seconds between automatic checks

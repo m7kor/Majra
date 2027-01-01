@@ -4,7 +4,7 @@
 
 > **استوديو تحميل وسائط عربي بالكامل: YouTube · TikTok · Instagram · X — لواجهة حديثة على Windows وLinux (Debian/Ubuntu) وAndroid، مع إضافات رسمية لـ Chrome وFirefox.**
 
-![Version](https://img.shields.io/badge/version-3.9.1-crimson.svg)
+![Version](https://img.shields.io/badge/version-3.9.2-crimson.svg)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Android-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10%2B-green.svg)
 ![Engine](https://img.shields.io/badge/yt--dlp-self--updating-ffb454.svg)
@@ -29,6 +29,12 @@
 - [الترخيص](#الترخيص)
 
 ---
+
+## ما الجديد في v3.9.2
+
+- **توافق TikTok / Reels / Shorts**: مقاطع MP4 أصبحت تُنتج افتراضيًا بمواصفات مقبولة للرفع: `H.264 + yuv420p`، صوت `AAC` ستيريو، بدون مسارات غلاف مدمجة (`attached_pic`) أو مسارات بيانات/ترجمة، مع `faststart`. إن كان الفيديو متوافقًا مسبقًا فلا يُعاد ترميزه (نسخ سريع).
+- زر في الإعدادات للتحكم: «توافق MP4 لمنصات التواصل» (مفعّل افتراضيًا).
+- إضافة قسم في الـ README لسبب رفض TikTok للمقاطع المستخرجة من إنستغرام وكيفية حلّها.
 
 ## ما الجديد في v3.9.1
 
@@ -348,6 +354,7 @@ Majra/
 | Instagram يطلب تسجيل دخول | استخدم زر تسجيل الدخول/الكوكيز في Android، أو `cookies.txt` بجوار التطبيق |
 | الإضافة لا تتصل | تأكد أن تطبيق مَجْرَى مفتوح، وأن عنوان الخادم ورمز الربط منسوخان من الإعدادات، وأن المنفذ هو المعروض |
 | لا تظهر نافذة تطبيق مستقلة في Linux | ثبّت `chromium` أو Chrome/Edge؛ أو سيفتح المتصفح الافتراضي تلقائيًا |
+| TikTok يرفض مقطعًا محمّلًا من Instagram | استخدم v3.9.2+ مع تفعيل «توافق MP4 لمنصات التواصل» (مفعّل افتراضيًا). للأجهزة القديمة أعد الترميز: `ffmpeg -i in.mp4 -map 0:v:0 -map 0:a:0? -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart out.mp4` |
 | فشل بناء Release في Android | تأكد من إعداد مفاتيح `MAJRA_KEYSTORE_*` الأربعة |
 | فشل التحديث التلقائي | تأكد من وجود `MAJRA_UPDATE_SIGNING_KEY` في أسرار المستودع وأن الإصدار يحمل بيانًا موقّعًا |
 

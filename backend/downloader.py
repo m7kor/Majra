@@ -112,6 +112,7 @@ class MajraEngine:
         self.speed_limit_mb = 0 # 0 = unlimited
         self.auto_update = True
         self.auto_update_engine = True
+        self.compatible_mp4 = True
         self.cookies_browser = ''
         self.github_repo = 'm7kor/Majra'
         self._analyze_sem = threading.BoundedSemaphore(MAX_ANALYZE_CONCURRENT)
@@ -292,6 +293,7 @@ class MajraEngine:
             'speedLimit': self.speed_limit_mb,
             'autoUpdate': self.auto_update,
             'autoUpdateEngine': self.auto_update_engine,
+            'compatibleMp4': self.compatible_mp4,
             'cookiesBrowser': self.cookies_browser,
             'githubRepo': self.github_repo,
         }
@@ -324,11 +326,17 @@ class MajraEngine:
             if not isinstance(candidate, str) or candidate.strip().lower() not in COOKIE_BROWSERS:
                 raise ValueError('متصفح الكوكيز غير مدعوم')
             cookies_browser = candidate.strip().lower()
+        compatible_mp4 = self.compatible_mp4
+        if 'compatibleMp4' in data:
+            if not isinstance(data['compatibleMp4'], bool):
+                raise ValueError('إعداد توافق MP4 غير صالح')
+            compatible_mp4 = data['compatibleMp4']
         os.makedirs(path, exist_ok=True)
         with self._lock:
             self.default_output_dir, self.max_concurrent, self.speed_limit_mb = path, concurrent, speed
             self.auto_update, self.github_repo = auto_update, github_repo
             self.auto_update_engine = auto_update_engine
+            self.compatible_mp4 = compatible_mp4
             self.cookies_browser = cookies_browser
             self._save_state()
 
@@ -819,7 +827,11 @@ class MajraEngine:
                 postprocessors = [{'key': 'FFmpegVideoConvertor', 'preferedformat': target_container}] if target_container == 'webm' else [{'key': 'FFmpegVideoRemuxer', 'preferedformat': target_container}]
                 if job.meta_on:
                     postprocessors.append({'key': 'FFmpegMetadata', 'add_metadata': True})
-                if job.thumb_on and target_container in ['mp4', 'mkv']:
+                embed_thumb = job.thumb_on and target_container in ['mp4', 'mkv']
+                if target_container == 'mp4' and self.compatible_mp4:
+                    # Attached-picture cover streams make TikTok/Snapchat/Instagram reject MP4 uploads.
+                    embed_thumb = False
+                if embed_thumb:
                     postprocessors.append({'key': 'EmbedThumbnail'})
                     ydl_opts['writethumbnail'] = True
 
@@ -886,6 +898,11 @@ class MajraEngine:
                 job.stage_text = 'قص المقطع المحدد (FFmpeg)…'
                 final_path = self._apply_trim(final_path, job.from_s, job.to_s, job)
 
+            # Make MP4 files safe for TikTok / Reels / Shorts uploads:
+            # H.264 + yuv420p, AAC stereo, no attached cover/data/subtitle streams, faststart.
+            if self.compatible_mp4 and job.mode != 'a' and final_path.lower().endswith('.mp4'):
+                final_path = self._ensure_mp4_compatible(final_path, job)
+
             if job.cancel_event.is_set():
                 return
             job.filename = os.path.basename(final_path)
@@ -923,6 +940,98 @@ class MajraEngine:
             if os.path.isfile(candidate):
                 return candidate
         return shutil.which('ffmpeg') or 'ffmpeg'
+
+    @classmethod
+    def _ffprobe_executable(cls) -> str:
+        ffmpeg_dir = cls._find_ffmpeg_dir()
+        if ffmpeg_dir:
+            candidate = os.path.join(ffmpeg_dir, 'ffprobe.exe' if os.name == 'nt' else 'ffprobe')
+            if os.path.isfile(candidate):
+                return candidate
+        return shutil.which('ffprobe') or 'ffprobe'
+
+    def _ensure_mp4_compatible(self, filepath: str, job=None) -> str:
+        """Normalize an MP4 so social platforms (TikTok/Reels/Shorts) accept it.
+
+        Stream-copies H.264/AAC tracks when possible (fast), otherwise transcodes
+        only the non-compliant track. Cover-art/data/subtitle streams are dropped.
+        """
+        if not filepath or not os.path.isfile(filepath) or not filepath.lower().endswith('.mp4'):
+            return filepath
+        if job is not None and job.cancel_event.is_set():
+            raise RuntimeError('تم إلغاء المعالجة')
+        try:
+            probe = subprocess.run(
+                [self._ffprobe_executable(), '-v', 'error', '-show_streams', '-of', 'json', filepath],
+                capture_output=True, text=True, timeout=45,
+                creationflags=0x08000000 if os.name == 'nt' else 0,
+            )
+            streams = json.loads(probe.stdout or '{}').get('streams', [])
+        except Exception:
+            return filepath
+        videos = [
+            s for s in streams
+            if s.get('codec_type') == 'video' and not (s.get('disposition') or {}).get('attached_pic')
+        ]
+        attached = [
+            s for s in streams
+            if s.get('codec_type') == 'video' and (s.get('disposition') or {}).get('attached_pic')
+        ]
+        audios = [s for s in streams if s.get('codec_type') == 'audio']
+        others = [s for s in streams if s.get('codec_type') not in ('video', 'audio')]
+        if not videos:
+            return filepath
+        v = videos[0]
+        a = audios[0] if audios else None
+        try:
+            width, height = int(v.get('width') or 0), int(v.get('height') or 0)
+        except (TypeError, ValueError):
+            width = height = 0
+        even_dims = width > 0 and height > 0 and width % 2 == 0 and height % 2 == 0
+        video_ok = v.get('codec_name') == 'h264' and v.get('pix_fmt') == 'yuv420p' and even_dims
+        audio_ok = (a is None) or (
+            len(audios) == 1 and a.get('codec_name') == 'aac' and int(a.get('channels') or 0) <= 2
+        )
+        clean_streams = len(videos) == 1 and len(attached) == 0 and len(others) == 0 and len(audios) <= 1
+        if video_ok and audio_ok and clean_streams:
+            return filepath  # already TikTok-safe; avoid an unnecessary remux
+
+        if job is not None:
+            job.status = 'merging'
+            job.stage_text = 'تحسين توافق MP4 لمنصات التواصل (H.264/AAC)…'
+        base, _ = os.path.splitext(filepath)
+        temp_out = base + '.compat.mp4'
+        args = ['-i', filepath, '-map', '0:v:0']
+        if a is not None:
+            args += ['-map', '0:a:0?']
+        if video_ok:
+            args += ['-c:v', 'copy']
+        else:
+            args += [
+                '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
+                '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+            ]
+        if a is None:
+            args += ['-an']
+        elif audio_ok:
+            args += ['-c:a', 'copy']
+        else:
+            args += ['-c:a', 'aac', '-b:a', '192k', '-ac', '2']
+        args += ['-sn', '-dn', '-map_chapters', '-1', '-map_metadata', '0', '-movflags', '+faststart', temp_out]
+        try:
+            self._run_ffmpeg(args, job)
+            if os.path.isfile(temp_out) and os.path.getsize(temp_out) > 1000:
+                os.replace(temp_out, filepath)
+        except Exception:
+            if job is not None and job.cancel_event.is_set():
+                raise
+        finally:
+            if os.path.exists(temp_out):
+                try:
+                    os.remove(temp_out)
+                except OSError:
+                    pass
+        return filepath
 
     def _run_ffmpeg(self, args, job=None):
         import tempfile
