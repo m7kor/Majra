@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 import urllib.error
@@ -329,6 +330,22 @@ class ApiTests(unittest.TestCase):
         finally:
             self.server.EXTENSION_PAIRING_KEY = old_key
 
+    def test_cookies_import_validation_and_clear(self):
+        self.assertEqual(self._post('/api/cookies/import', data='not a cookies file', headers={'Content-Type': 'text/plain'}).status_code, 400)
+        valid = "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t2000000000\tSID\tabc\n"
+        r = self._post('/api/cookies/import', data=valid, headers={'Content-Type': 'text/plain'})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json['has_cookies'])
+        self.assertTrue(self.client.get('/api/cookies/status').json['has_cookies'])
+        self.assertEqual(self._post('/api/cookies/clear', json={}).status_code, 200)
+        self.assertFalse(self.client.get('/api/cookies/status').json['has_cookies'])
+
+    def test_cookies_browser_setting_validation(self):
+        self.assertEqual(self._post('/api/settings', json={'cookiesBrowser': 'not-a-browser'}).status_code, 400)
+        self.assertEqual(self._post('/api/settings', json={'cookiesBrowser': 'firefox'}).status_code, 200)
+        self.assertEqual(self.client.get('/api/settings').json['cookiesBrowser'], 'firefox')
+        self._post('/api/settings', json={'cookiesBrowser': ''})
+
     def test_engine_status_and_preflight_endpoints(self):
         status = self.client.get('/api/engine/status')
         self.assertEqual(status.status_code, 200)
@@ -431,6 +448,23 @@ class EngineUpdaterTests(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(active, 'yt_dlp', 'version.py')))
         self.assertTrue(os.path.isfile(os.path.join(active, 'yt_dlp_ejs', '__init__.py')))
         self.assertTrue(active.startswith(os.path.realpath(self.tmp.name)))
+
+    def test_incompatible_python_engine_not_activated(self):
+        from backend import engine_updater as eu
+        pkg = os.path.join(self.tmp.name, 'packages', 'yt-dlp-future')
+        os.makedirs(os.path.join(pkg, 'yt_dlp'), exist_ok=True)
+        with open(os.path.join(pkg, 'yt_dlp', 'version.py'), 'w', encoding='utf-8') as f:
+            f.write('__version__ = "9999.01.01"\n')
+        with open(os.path.join(pkg, 'requires_python.txt'), 'w', encoding='utf-8') as f:
+            f.write('>=99.0')
+        with open(os.path.join(self.tmp.name, 'active.json'), 'w', encoding='utf-8') as f:
+            json.dump({'dir': 'packages/yt-dlp-future', 'yt_dlp': '9999.01.01'}, f)
+        before = list(sys.path)
+        try:
+            self.assertIsNone(eu.activate())
+            self.assertNotIn(os.path.realpath(pkg), sys.path)
+        finally:
+            sys.path[:] = before
 
     def test_wheel_digest_mismatch_rejected(self):
         from backend import engine_updater as eu

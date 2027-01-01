@@ -84,7 +84,7 @@ function extractUrls(text) {
 }
 
 /* ---------- constants ---------- */
-const DEFAULT_SETTINGS = { path: '~/Downloads/Majra', maxConcurrent: 3, speedLimit: 0, notify: 'sound', desktop: false, githubRepo: 'm7kor/Majra', autoCheckUpdate: true, autoUpdateEngine: true };
+const DEFAULT_SETTINGS = { path: '~/Downloads/Majra', maxConcurrent: 3, speedLimit: 0, notify: 'sound', desktop: false, githubRepo: 'm7kor/Majra', autoCheckUpdate: true, autoUpdateEngine: true, cookiesBrowser: '' };
 const AUDIO_FORMATS = [
   { id: 'mp3320', res: '320k', label: 'MP3', note: 'توافق واسع · جودة عالية', ext: 'mp3', kbps: 320 },
   { id: 'mp3192', res: '192k', label: 'MP3', note: 'حجم أقل', ext: 'mp3', kbps: 192 },
@@ -112,6 +112,7 @@ function settingsPayload() {
     githubRepo: (settings.githubRepo || DEFAULT_SETTINGS.githubRepo).trim(),
     autoUpdate: settings.autoCheckUpdate !== false,
     autoUpdateEngine: settings.autoUpdateEngine !== false,
+    cookiesBrowser: settings.cookiesBrowser || '',
   };
 }
 function saveSettings() {
@@ -144,6 +145,7 @@ function applySettingsUI() {
   if ($('#setRepo')) $('#setRepo').value = settings.githubRepo || DEFAULT_SETTINGS.githubRepo;
   if ($('#swAutoCheck')) $('#swAutoCheck').checked = settings.autoCheckUpdate !== false;
   if ($('#swAutoEngine')) $('#swAutoEngine').checked = settings.autoUpdateEngine !== false;
+  if ($('#cookiesBrowser')) $('#cookiesBrowser').value = settings.cookiesBrowser || '';
   const note = $('#setRepoNote');
   if (note) {
     const official = (settings.githubRepo || DEFAULT_SETTINGS.githubRepo).trim().toLowerCase() === 'm7kor/majra';
@@ -567,7 +569,7 @@ function drawSpark(x, w, h, data, grid) {
 }
 
 /* ---------- drawer & UI events ---------- */
-function openDrawer() { $('#drawer').classList.add('open'); $('#backdrop').classList.add('on'); loadPreflight(); loadEngineStatus(); loadExtensionStatus(); }
+function openDrawer() { $('#drawer').classList.add('open'); $('#backdrop').classList.add('on'); loadPreflight(); loadEngineStatus(); loadExtensionStatus(); loadCookiesStatus(); }
 function closeDrawer() { $('#drawer').classList.remove('open'); $('#backdrop').classList.remove('on'); }
 
 function initEvents() {
@@ -623,6 +625,34 @@ function initEvents() {
   $('#swAutoEngine').addEventListener('change', (e) => { settings.autoUpdateEngine = e.target.checked; saveSettings(); });
   $('#btnCheckUpdate').onclick = () => checkUpdate(true);
   $('#btnEngineUpdate').onclick = updateEngineNow;
+  $('#cookiesBrowser').addEventListener('change', async (e) => {
+    settings.cookiesBrowser = e.target.value || '';
+    await saveSettings();
+    loadCookiesStatus();
+    toast('info', 'كوكيز YouTube', settings.cookiesBrowser ? `سيقرأ مَجْرَى الكوكيز من ${e.target.options[e.target.selectedIndex].text}` : 'تم تعطيل قراءة الكوكيز من المتصفح');
+  });
+  $('#cookiesFile').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const r = await fetch('/api/cookies/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: text }) });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || 'تعذر استيراد الكوكيز');
+      toast('ok', 'تم استيراد الكوكيز', 'أعد محاولة تحليل الرابط الآن');
+      loadCookiesStatus();
+    } catch (err) { toast('err', 'فشل استيراد الكوكيز', err.message); }
+    e.target.value = '';
+  });
+  $('#btnClearCookies').onclick = async () => {
+    try {
+      const r = await fetch('/api/cookies/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error || 'تعذر الحذف');
+      toast('info', 'تم حذف ملف الكوكيز', '');
+      loadCookiesStatus();
+    } catch (err) { toast('err', 'تعذر حذف الكوكيز', err.message); }
+  };
 
   // video card interactions
   $('#modeSeg').addEventListener('click', (e) => {
@@ -808,6 +838,23 @@ async function loadPreflight() {
     box.innerHTML = (d.checks || []).map((c) => `<div class="pf-row ${c.ok ? 'ok' : ''}"><span class="pf-dot"></span><span class="pf-label">${esc(c.label)}</span><span class="pf-detail" title="${esc(c.detail)}">${esc(c.detail)}</span></div>`).join('');
   } catch (e) {}
 }
+async function loadCookiesStatus() {
+  try {
+    const r = await fetch('/api/cookies/status');
+    if (!r.ok) return;
+    const d = await r.json();
+    const el = $('#cookiesStatus');
+    if (!el) return;
+    const labels = { edge: 'Edge', chrome: 'Chrome', firefox: 'Firefox', brave: 'Brave', chromium: 'Chromium', opera: 'Opera', vivaldi: 'Vivaldi' };
+    const parts = [];
+    if (d.has_cookies) parts.push(`cookies.txt (${Math.max(1, Math.round((d.size || 0) / 1024))} KB)`);
+    if (d.browser) parts.push(labels[d.browser] || d.browser);
+    el.textContent = parts.length ? parts.join(' + ') : 'غير مفعّلة';
+    el.style.color = parts.length ? 'var(--ok)' : 'var(--text3)';
+    if ($('#cookiesBrowser')) $('#cookiesBrowser').value = d.browser || '';
+  } catch (e) {}
+}
+
 async function loadExtensionStatus() {
   try {
     const r = await fetch('/api/extension/status');
@@ -941,6 +988,7 @@ function bindUpdateModal() {
   loadServerSettings();
   loadEngineStatus();
   loadExtensionStatus();
+  loadCookiesStatus();
   $('#urlInput').focus();
   toast('info', 'مَجْرَى جاهز', 'الصق رابط فيديو للبدء — أو استخدم إضافة المتصفح للتحميل بضغطة واحدة.');
   watchAutoUpdate();

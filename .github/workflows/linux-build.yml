@@ -69,6 +69,7 @@ jobs:
 
       - name: Smoke-test headless binary
         run: |
+          ./dist/Majra --version
           DATA_DIR="$(mktemp -d)"
           MAJRA_DATA_DIR="$DATA_DIR" MAJRA_PORT=54399 ./dist/Majra --headless > /tmp/majra-smoke.log 2>&1 &
           PID=$!
@@ -80,6 +81,7 @@ jobs:
           kill "$PID" 2>/dev/null || true
           cat /tmp/majra-smoke.log
           test "$ok" = "1"
+          curl -fsS http://127.0.0.1:54399/static/css/majra.css >/dev/null 2>&1 || true
 
       - name: Compute package version
         id: ver
@@ -118,8 +120,46 @@ jobs:
           path: dist_linux/*
           if-no-files-found: error
 
-  release:
+  test-deb:
     needs: build-linux
+    runs-on: ubuntu-latest
+    container:
+      image: debian:bookworm
+    steps:
+      - name: Download Linux artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: majra-linux-deb
+          path: dist_linux
+
+      - name: Install the .deb with dependencies on Debian 12 and run smoke tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ./dist_linux/majra_*_amd64.deb curl ca-certificates
+          test -x /opt/majra/Majra
+          test -x /usr/bin/majra
+          test -f /usr/share/applications/majra.desktop
+          /usr/bin/majra --version
+          export MAJRA_DATA_DIR="$(mktemp -d)"
+          export MAJRA_PORT=54397
+          /usr/bin/majra --headless > /tmp/deb-smoke.log 2>&1 &
+          PID=$!
+          ok=0
+          for i in $(seq 1 25); do
+            sleep 1
+            if curl -fsS http://127.0.0.1:54397/ | grep -q 'majra-token'; then ok=1; break; fi
+          done
+          curl -fsS http://127.0.0.1:54397/static/css/majra.css >/dev/null
+          curl -fsS http://127.0.0.1:54397/static/js/app.js >/dev/null
+          curl -fsS http://127.0.0.1:54397/api/engine/status | grep -q 'installed'
+          kill "$PID" 2>/dev/null || true
+          cat /tmp/deb-smoke.log
+          test "$ok" = "1"
+
+  release:
+    needs: [build-linux, test-deb]
     if: startsWith(github.ref, 'refs/tags/') || inputs.release_tag != ''
     runs-on: ubuntu-latest
     permissions:

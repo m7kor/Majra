@@ -427,6 +427,80 @@ def api_extension_ping():
 
 
 # ==========================================
+# Managed Cookies (cookies.txt for YouTube/Instagram sign-in)
+# ==========================================
+COOKIES_MAX_BYTES = 2 * 1024 * 1024
+
+
+def _managed_cookies_path():
+    return os.path.join(engine.state_dir, 'cookies.txt')
+
+
+def _cookies_status():
+    path = _managed_cookies_path()
+    exists = os.path.isfile(path) and os.path.getsize(path) > 0
+    return {
+        'ok': True,
+        'has_cookies': exists,
+        'size': os.path.getsize(path) if exists else 0,
+        'updated_at': os.path.getmtime(path) if exists else 0,
+        'browser': engine.settings().get('cookiesBrowser', ''),
+    }
+
+
+@app.route('/api/cookies/status', methods=['GET'])
+def api_cookies_status():
+    return jsonify(_cookies_status())
+
+
+@app.route('/api/cookies/import', methods=['POST'])
+def api_cookies_import():
+    if request.is_json:
+        data = request.get_json(silent=True) or {}
+        text = str(data.get('content') or '') if isinstance(data, dict) else ''
+    else:
+        raw = request.get_data(cache=False)
+        if len(raw) > COOKIES_MAX_BYTES:
+            return jsonify({'ok': False, 'error': 'ملف الكوكيز أكبر من الحد المسموح (2 ميجابايت)'}), 413
+        text = raw.decode('utf-8', errors='replace')
+    if len(text.encode('utf-8')) > COOKIES_MAX_BYTES:
+        return jsonify({'ok': False, 'error': 'ملف الكوكيز أكبر من الحد المسموح (2 ميجابايت)'}), 413
+    text = text.replace('\r\n', '\n').replace('\r', '\n').strip('\n')
+    if not text.strip():
+        return jsonify({'ok': False, 'error': 'ملف الكوكيز فارغ'}), 400
+    valid_lines = [
+        line for line in text.split('\n')
+        if line.strip() and not line.lstrip().startswith('#') and line.count('\t') >= 6
+    ]
+    if not valid_lines:
+        return jsonify({'ok': False, 'error': 'الملف ليس بصيغة Netscape cookies.txt الصحيحة'}), 400
+    target = _managed_cookies_path()
+    try:
+        tmp = target + '.tmp'
+        with open(tmp, 'w', encoding='utf-8', newline='\n') as stream:
+            stream.write(text + '\n')
+        os.replace(tmp, target)
+        if os.name != 'nt':
+            try:
+                os.chmod(target, 0o600)
+            except OSError:
+                pass
+    except OSError as exc:
+        return jsonify({'ok': False, 'error': f'تعذر حفظ ملف الكوكيز: {exc}'}), 500
+    return jsonify(_cookies_status())
+
+
+@app.route('/api/cookies/clear', methods=['POST'])
+def api_cookies_clear():
+    try:
+        if os.path.exists(_managed_cookies_path()):
+            os.remove(_managed_cookies_path())
+    except OSError as exc:
+        return jsonify({'ok': False, 'error': f'تعذر حذف ملف الكوكيز: {exc}'}), 500
+    return jsonify(_cookies_status())
+
+
+# ==========================================
 # yt-dlp Engine Auto-Updater (PyPI wheels)
 # ==========================================
 ENGINE_STATUS_LOCK = threading.Lock()
@@ -599,7 +673,7 @@ def api_preflight():
 # ==========================================
 # GitHub Auto-Updater System
 # ==========================================
-CURRENT_VERSION = "3.9.0"
+CURRENT_VERSION = "3.9.1"
 DEFAULT_GITHUB_REPO = "m7kor/Majra"
 AUTO_UPDATE_DELAY = 20        # seconds after startup before the first check
 AUTO_UPDATE_INTERVAL = 30 * 60  # seconds between automatic checks

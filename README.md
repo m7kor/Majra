@@ -4,7 +4,7 @@
 
 > **استوديو تحميل وسائط عربي بالكامل: YouTube · TikTok · Instagram · X — لواجهة حديثة على Windows وLinux (Debian/Ubuntu) وAndroid، مع إضافات رسمية لـ Chrome وFirefox.**
 
-![Version](https://img.shields.io/badge/version-3.9.0-crimson.svg)
+![Version](https://img.shields.io/badge/version-3.9.1-crimson.svg)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Android-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10%2B-green.svg)
 ![Engine](https://img.shields.io/badge/yt--dlp-self--updating-ffb454.svg)
@@ -29,6 +29,16 @@
 - [الترخيص](#الترخيص)
 
 ---
+
+## ما الجديد في v3.9.1
+
+- **إصلاح تحقق يوتيوب (Bot Check)**: تحديث المحرك المدمج إلى **yt-dlp 2026.12.12** + إعادة محاولة تلقائية بعدة عملاء YouTube (`android_vr` / `tv` / `web_safari` / `ios` / `mweb`) + رسائل عربية واضحة.
+- **كوكيز YouTube / Instagram من الإعدادات**: اختيار المتصفح (Edge / Chrome / Firefox / Brave...) لقراءة الكوكيز تلقائيًا، أو استيراد ملف `cookies.txt` بصيغة Netscape، مع حذف آمن من الواجهة.
+- **تحديث المحرك الذكي**: يتحقق الآن من `requires_python` قبل تفعيل أي إصدار جديد من yt-dlp (يمنع كسر نسخ Python القديمة) ويكتب شرط Python داخل حزمة المحرك.
+- **إصلاح نسخة Linux**: حزمة `.deb` تُبنى بضغط `xz` المتوافق مع كل إصدارات dpkg، تشغيل موثوق للنافذة عبر Chromium/Chrome/Edge/Firefox أو `xdg-open` مع تسجيل أخطاء التشغيل في `~/.local/share/majra/crash.log`، واختبار تثبيت فعلي للحزمة على **Debian 12** داخل CI.
+- **إضافات المتصفح v1.1.0**: تحليل تلقائي لصفحة الفيديو عند فتح الإضافة، اختيار صيغة الصوت، زر «فتح تطبيق مَجْرَى»، طلب صلاحية localhost في Firefox تلقائيًا، إعلان عدم جمع بيانات (`data_collection_permissions`) وتحقّق أدق من الروابط.
+- **إصلاحات ترقيعية**: استخدام FFmpeg المدمج في نسخة Windows أثناء القص/الدمج بدل الاعتماد على PATH، وإزالة تعطيل التحقق من شهادات TLS في Android، وعدم تفعيل محرك محفوظ لا يدعم نسخة Python الحالية.
+- **التحقق من التحديث التلقائي**: تم اختبار جلب وتنزيل إصدار حقيقي موقّع عبر `fetch_update_info` + `_run_download_update` ومنع أي إصدار غير موقّع.
 
 ## ما الجديد في v3.9.0
 
@@ -90,7 +100,7 @@
 ### Linux — Debian / Ubuntu
 نزّل `majra-vX.Y.Z_amd64.deb` من [صفحة الإصدارات](https://github.com/m7kor/Majra/releases) ثم:
 ```bash
-sudo apt install ./majra_3.9.0_amd64.deb
+sudo apt install ./majra_3.9.1_amd64.deb
 ```
 أو عبر `sudo dpkg -i` ثم `sudo apt -f install` لحل الاعتماديات.
 
@@ -131,6 +141,7 @@ python app.py
 - **اختصارات**: `/` للانتقال إلى مربع الرابط، `Esc` لإغلاق الإعدادات/النوافذ، `Ctrl+Enter` لبدء التحليل.
 - **إعدادات مفيدة**: حد السرعة، عدد التحميلات المتزامنة (1–6)، مسار الحفظ، الإشعارات، مستودع التحديث، وتحديث المحرك.
 - **الفحص المسبق**: من الإعدادات يمكنك التحقق فورًا من جاهزية FFmpeg وyt-dlp والمساحة والصلاحيات.
+- **كوكيز YouTube / Instagram**: عند ظهور تحقق «لست روبوتًا» افتح الإعدادات ← كوكيز YouTube واختر المتصفح المسجّل فيه دخولك (Edge/Chrome/Firefox/Brave...) ليقرأها yt-dlp تلقائيًا، أو استورد ملف `cookies.txt` بصيغة Netscape. يمكن حذف الكوكيز في أي وقت من نفس القسم.
 
 ---
 
@@ -138,9 +149,9 @@ python app.py
 
 توجد المصادر المشتركة في `extensions/shared/` وتُنسخ تلقائيًا إلى `extensions/chrome/` و`extensions/firefox/`:
 
-- **نافذة منبثقة**: تكتشف رابط الصفحة الحالية، تحلّل الفيديو، وتعرض العنوان والقناة والجودات، ثم ترسل الطلب إلى تطبيق مَجْرَى.
+- **نافذة منبثقة (v1.1)**: تكتشف رابط الصفحة الحالية وتحلّله تلقائيًا، وتعرض العنوان والقناة والجودات، مع نمط «صوت فقط» وصيغ MP3/M4A/Opus، ثم ترسل الطلب إلى تطبيق مَجْرَى مع زر «فتح تطبيق مَجْرَى».
 - **قائمة السياق**: «إرسال إلى مَجْرَى» على أي رابط/وسائط/صفحة لإرسال سريع مباشر للطابور، مع شارة ✓/! على أيقونة الإضافة.
-- **الربط**: رمز ربط مستقل (`X-Majra-Pairing`) يُخزَّن في إعدادات التطبيق (`extension_key.txt`) ولا يمنح سوى صلاحيات `analyze/ping/download` فقط.
+- **الربط**: رمز ربط مستقل (`X-Majra-Pairing`) يُخزَّن في إعدادات التطبيق (`extension_key.txt`) ولا يمنح سوى صلاحيات `analyze/ping/download` فقط. في Firefox تُطلب صلاحية الوصول إلى `localhost` تلقائيًا عند الضغط على «حفظ واختبار الاتصال» من نافذة الإضافة.
 - **تعديل المنفذ**: إن لم يكن 54321 متاحًا يختار التطبيق منفذًا آخر؛ انسخ العنوان الفعلي من الإعدادات إلى الإضافة.
 
 بناء حزم ZIP:
@@ -207,8 +218,8 @@ pyinstaller --clean --noconfirm Majra.spec
 ```bash
 python -m pip install --require-hashes -r requirements.lock
 pyinstaller --clean --noconfirm Majra-linux.spec
-bash linux/build_deb.sh 3.9.0 dist/Majra
-# الناتج: dist_linux/majra_3.9.0_amd64.deb
+bash linux/build_deb.sh 3.9.1 dist/Majra
+# الناتج: dist_linux/majra_3.9.1_amd64.deb
 ```
 - الملفات: [`Majra-linux.spec`](Majra-linux.spec) و[`linux/`](linux/).
 - ملاحظة: ابنِ الحزمة على Ubuntu 22.04 أو أقدم لضمان توافق glibc مع Debian 12+.
@@ -258,11 +269,11 @@ python tests/integration_media_ui.py                              # يحتاج P
 2. تأكد من نجاح الاختبارات محليًا أو في CI.
 3. أنشئ Tag وادفعه:
    ```bash
-   git tag v3.9.0
-   git push origin v3.9.0
+   git tag v3.9.1
+   git push origin v3.9.1
    ```
 4. تتولى الـ Workflows تلقائيًا:
-   - بناء Windows EXE + `Majra-v3.9.0-Windows-x64.exe.manifest.json` + `.sig`.
+   - بناء Windows EXE + `Majra-v3.9.1-Windows-x64.exe.manifest.json` + `.sig`.
    - بناء APK لكل معمارية + universal + بيانات موقّعة لكل ملف.
    - بناء حزمة `.deb` + بيانات موقّعة.
    - بناء ZIP لإضافتي Chrome وFirefox.
@@ -333,7 +344,7 @@ Majra/
 | المشكلة | الحل |
 | --- | --- |
 | «يلزم تثبيت FFmpeg وffprobe» | ثبّت FFmpeg وأضفه إلى PATH (Windows: `winget install Gyan.FFmpeg` أو استخدم EXE الرسمي المرفق) |
-| YouTube يطلب تحقق بوت | حدّث محرك yt-dlp من الإعدادات، ثبّت Node.js، أو استخدم ملف كوكيز |
+| YouTube يطلب «Sign in to confirm you're not a bot» | حدّث محرك yt-dlp من الإعدادات (v3.9.1 يحاول تلقائيًا عدة عملاء YouTube)، ثم افتح الإعدادات ← كوكيز YouTube واختر متصفحك المسجّل فيه الدخول أو استورد `cookies.txt` بصيغة Netscape، وتأكد من تثبيت Node.js |
 | Instagram يطلب تسجيل دخول | استخدم زر تسجيل الدخول/الكوكيز في Android، أو `cookies.txt` بجوار التطبيق |
 | الإضافة لا تتصل | تأكد أن تطبيق مَجْرَى مفتوح، وأن عنوان الخادم ورمز الربط منسوخان من الإعدادات، وأن المنفذ هو المعروض |
 | لا تظهر نافذة تطبيق مستقلة في Linux | ثبّت `chromium` أو Chrome/Edge؛ أو سيفتح المتصفح الافتراضي تلقائيًا |

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${1:-3.9.0}"
+VERSION="${1:-3.9.1}"
 VERSION="${VERSION#v}"
 BINARY="${2:-$ROOT/dist/Majra}"
 OUT_DIR="$ROOT/dist_linux"
@@ -78,5 +78,6 @@ chmod 0755 "$PKG_DIR/DEBIAN/postrm"
 
 mkdir -p "$OUT_DIR"
 DEB_PATH="$OUT_DIR/${PKG_NAME}_${VERSION}_${ARCH}.deb"
-dpkg-deb --build --root-owner-group "$PKG_DIR" "$DEB_PATH"
+# xz compression is supported by every dpkg version (zstd breaks older Debian 11 installs).
+dpkg-deb -Zxz --build --root-owner-group "$PKG_DIR" "$DEB_PATH"
 echo "Built $DEB_PATH"

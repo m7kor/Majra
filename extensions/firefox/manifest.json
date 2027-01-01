@@ -2,12 +2,15 @@
   "manifest_version": 3,
   "name": "Majra — تنزيل الوسائط",
   "short_name": "Majra",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "أرسل روابط YouTube وTikTok وInstagram وX إلى تطبيق مَجْرَى على جهازك بضغطة واحدة.",
   "browser_specific_settings": {
     "gecko": {
       "id": "extension@majra.app",
-      "strict_min_version": "115.0"
+      "strict_min_version": "115.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
     }
   },
   "icons": {

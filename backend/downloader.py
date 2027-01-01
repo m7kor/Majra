@@ -23,6 +23,7 @@ import yt_dlp
 MAX_QUEUE_SIZE = 100
 MAX_ANALYZE_CONCURRENT = 2
 MIN_FREE_DISK_BYTES = 200 * 1024 * 1024
+COOKIE_BROWSERS = ('', 'edge', 'chrome', 'chromium', 'firefox', 'brave', 'opera', 'vivaldi', 'safari', 'whale')
 
 
 class DownloadJob:
@@ -111,6 +112,7 @@ class MajraEngine:
         self.speed_limit_mb = 0 # 0 = unlimited
         self.auto_update = True
         self.auto_update_engine = True
+        self.cookies_browser = ''
         self.github_repo = 'm7kor/Majra'
         self._analyze_sem = threading.BoundedSemaphore(MAX_ANALYZE_CONCURRENT)
         self.default_output_dir = os.path.join(os.path.expanduser('~'), 'Downloads', 'Majra')
@@ -290,6 +292,7 @@ class MajraEngine:
             'speedLimit': self.speed_limit_mb,
             'autoUpdate': self.auto_update,
             'autoUpdateEngine': self.auto_update_engine,
+            'cookiesBrowser': self.cookies_browser,
             'githubRepo': self.github_repo,
         }
 
@@ -315,11 +318,18 @@ class MajraEngine:
             if not isinstance(data['autoUpdateEngine'], bool):
                 raise ValueError('إعداد التحديث التلقائي للمحرك غير صالح')
             auto_update_engine = data['autoUpdateEngine']
+        cookies_browser = self.cookies_browser
+        if 'cookiesBrowser' in data:
+            candidate = data['cookiesBrowser']
+            if not isinstance(candidate, str) or candidate.strip().lower() not in COOKIE_BROWSERS:
+                raise ValueError('متصفح الكوكيز غير مدعوم')
+            cookies_browser = candidate.strip().lower()
         os.makedirs(path, exist_ok=True)
         with self._lock:
             self.default_output_dir, self.max_concurrent, self.speed_limit_mb = path, concurrent, speed
             self.auto_update, self.github_repo = auto_update, github_repo
             self.auto_update_engine = auto_update_engine
+            self.cookies_browser = cookies_browser
             self._save_state()
 
     def clear_history(self):
@@ -371,8 +381,7 @@ class MajraEngine:
                 return d
         return None
 
-    @staticmethod
-    def _base_ydl_opts() -> Dict[str, Any]:
+    def _base_ydl_opts(self) -> Dict[str, Any]:
         opts: Dict[str, Any] = {
             'quiet': True,
             'no_warnings': True,
@@ -381,6 +390,8 @@ class MajraEngine:
             'noplaylist': True,
             'socket_timeout': 25,
             'retries': 3,
+            'extractor_retries': 2,
+            'concurrent_fragment_downloads': 4,
         }
         ffmpeg_dir = MajraEngine._find_ffmpeg_dir()
         if ffmpeg_dir:
@@ -398,17 +409,86 @@ class MajraEngine:
                 opts['js_runtimes'] = {'node': {'path': p}}
                 break
 
-        # Check for cookies.txt in project root or current working dir
+        # Managed cookies file imported from the UI first, then legacy locations.
         candidates_cookies = [
+            os.path.join(self.state_dir, 'cookies.txt'),
             os.path.join(os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(os.path.dirname(__file__)), 'cookies.txt'),
-            os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'cookies.txt')
+            os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'cookies.txt'),
         ]
         for cpath in candidates_cookies:
-            if os.path.exists(cpath):
+            if os.path.isfile(cpath) and os.path.getsize(cpath) > 0:
                 opts['cookiefile'] = cpath
                 break
+        if self.cookies_browser:
+            opts['cookiesfrombrowser'] = (self.cookies_browser,)
 
         return opts
+
+    @staticmethod
+    def _is_youtube_url(url: str) -> bool:
+        host = (urlsplit(url).hostname or '').lower()
+        return host == 'youtu.be' or host == 'youtube.com' or host.endswith('.youtube.com')
+
+    def _youtube_attempts(self, url: str) -> List[Optional[Dict[str, Any]]]:
+        if not self._is_youtube_url(url):
+            return [None]
+        attempts: List[Optional[Dict[str, Any]]] = [
+            None,  # yt-dlp native defaults first
+            {'youtube': {'player_client': ['android_vr', 'tv', 'web_safari']}},
+            {'youtube': {'player_client': ['ios', 'mweb', 'web_embedded']}},
+            {'youtube': {'player_client': ['tv_simply', 'android', 'web']}},
+        ]
+        return attempts
+
+    @staticmethod
+    def _should_retry_youtube_error(exc: Exception) -> bool:
+        low = str(exc).lower()
+        triggers = (
+            'not a bot', 'sign in to confirm', 'confirm you', '403', 'forbidden',
+            'requested format is not available', 'unable to extract', 'player response',
+            'po_token', 'failed to extract', 'age', 'login required', 'cookies',
+        )
+        return any(t in low for t in triggers)
+
+    @staticmethod
+    def _friendly_error(exc: Exception) -> str:
+        msg = str(exc or '')
+        low = msg.lower()
+        if ('not a bot' in low or 'sign in to confirm' in low or '--cookies' in low
+                or 'cookies for the authentication' in low or 'login required' in low):
+            return ('يوتيوب طلب التحقق من أنك لست روبوتًا (Bot Check). '
+                    'افتح الإعدادات ← كوكيز YouTube واختر المتصفح المسجّل فيه الدخول '
+                    '(Edge أو Chrome أو Firefox) أو استورد ملف cookies.txt بصيغة Netscape ثم أعد المحاولة.')
+        if 'private video' in low or 'this video is private' in low:
+            return 'هذا الفيديو خاص ولا يمكن تنزيله بدون حساب مصرّح له (استخدم كوكيز YouTube).'
+        if 'age' in low and ('restrict' in low or 'confirm your age' in low):
+            return 'هذا الفيديو مقيّد بالعمر ويتطلب تسجيل الدخول عبر كوكيز YouTube.'
+        if 'video is unavailable' in low or 'video unavailable' in low or 'has been removed' in low:
+            return 'هذا الفيديو غير متاح حاليًا (قد يكون محذوفًا أو خاصًا أو مقيّدًا في منطقتك).'
+        if 'requested format is not available' in low:
+            return 'الصيغة المطلوبة غير متاحة لهذا الفيديو؛ جرّب جودة أخرى أو حدّث المحرك من الإعدادات.'
+        return msg
+
+    def _extract_with_fallback(self, url: str, ydl_opts: Dict[str, Any], download: bool = False, use_sem: bool = False) -> Any:
+        last_exc: Optional[Exception] = None
+        for extra_args in self._youtube_attempts(url):
+            opts = dict(ydl_opts)
+            if extra_args:
+                opts['extractor_args'] = extra_args
+            try:
+                if use_sem:
+                    with self._analyze_sem:
+                        with yt_dlp.YoutubeDL(opts) as ydl:
+                            return ydl.extract_info(url, download=download)
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    return ydl.extract_info(url, download=download)
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
+                if not self._is_youtube_url(url) or not self._should_retry_youtube_error(exc):
+                    raise
+        if last_exc is not None:
+            raise last_exc
+        raise RuntimeError('تعذر استخراج بيانات الفيديو')
 
     def analyze_url(self, url: str) -> Dict[str, Any]:
         """
@@ -424,15 +504,13 @@ class MajraEngine:
         })
 
         try:
-            with self._analyze_sem:
-                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                    info = ydl.extract_info(url, download=False)
-        except Exception:
+            info = self._extract_with_fallback(url, ydl_opts, download=False, use_sem=True)
+        except Exception as exc:  # noqa: BLE001
             if is_twitter:
                 fx = self._fetch_fxtwitter(url)
                 if fx:
                     return fx[0]
-            raise
+            raise ValueError(self._friendly_error(exc)) from exc
 
         if not info:
             if is_twitter:
@@ -758,57 +836,78 @@ class MajraEngine:
 
                 ydl_opts['postprocessors'] = postprocessors
 
-            # Execute yt-dlp
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(job.url, download=True)
+            # Execute yt-dlp with YouTube anti-bot client fallbacks
+            final_path = ''
+            last_ydl_error: Optional[Exception] = None
+            for attempt_index, extra_args in enumerate(self._youtube_attempts(job.url)):
                 if job.cancel_event.is_set():
                     return
-                final_path = (info or {}).get('filepath') or ''
-                if not final_path and info and 'requested_downloads' in info and info['requested_downloads']:
-                    final_path = info['requested_downloads'][0].get('filepath') or ""
-                if not final_path or not os.path.exists(final_path):
-                    prep = ydl.prepare_filename(info)
-                    base, _ = os.path.splitext(prep)
-                    ext = job.a.get('ext', 'mp3') if job.mode == 'a' else job.container
-                    cand = f"{base}.{ext}"
-                    if os.path.exists(cand):
-                        final_path = cand
-                    elif os.path.exists(prep):
-                        final_path = prep
+                attempt_opts = dict(ydl_opts)
+                if extra_args:
+                    attempt_opts['extractor_args'] = extra_args
+                    job.stage_text = f'إعادة محاولة YouTube بطريقة بديلة ({attempt_index})…'
+                try:
+                    with yt_dlp.YoutubeDL(attempt_opts) as ydl:
+                        info = ydl.extract_info(job.url, download=True)
+                        if job.cancel_event.is_set():
+                            return
+                        final_path = (info or {}).get('filepath') or ''
+                        if not final_path and info and 'requested_downloads' in info and info['requested_downloads']:
+                            final_path = info['requested_downloads'][0].get('filepath') or ""
+                        if not final_path or not os.path.exists(final_path):
+                            prep = ydl.prepare_filename(info)
+                            base, _ = os.path.splitext(prep)
+                            ext = job.a.get('ext', 'mp3') if job.mode == 'a' else job.container
+                            cand = f"{base}.{ext}"
+                            if os.path.exists(cand):
+                                final_path = cand
+                            elif os.path.exists(prep):
+                                final_path = prep
+                    last_ydl_error = None
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    last_ydl_error = exc
+                    if job.cancel_event.is_set():
+                        raise
+                    if not (self._is_youtube_url(job.url) and self._should_retry_youtube_error(exc)):
+                        raise
+            if last_ydl_error is not None:
+                raise RuntimeError(self._friendly_error(last_ydl_error)) from last_ydl_error
 
-                if not final_path or not os.path.isfile(final_path):
-                    raise RuntimeError('لم يتم العثور على الملف النهائي بعد التنزيل')
-                if job.mode == 'v':
-                    base, ext = os.path.splitext(final_path)
-                    silent = base + '.silent' + ext
-                    self._run_ffmpeg(['-i', final_path, '-map', '0:v:0', '-c:v', 'copy', '-an', silent], job)
-                    os.replace(silent, final_path)
-                # Check if trimming was requested
-                if job.trim and final_path and os.path.exists(final_path):
-                    job.stage_text = 'قص المقطع المحدد (FFmpeg)…'
-                    final_path = self._apply_trim(final_path, job.from_s, job.to_s, job)
+            if not final_path or not os.path.isfile(final_path):
+                raise RuntimeError('لم يتم العثور على الملف النهائي بعد التنزيل')
+            if job.mode == 'v':
+                base, ext = os.path.splitext(final_path)
+                silent = base + '.silent' + ext
+                self._run_ffmpeg(['-i', final_path, '-map', '0:v:0', '-c:v', 'copy', '-an', silent], job)
+                os.replace(silent, final_path)
+            # Check if trimming was requested
+            if job.trim and final_path and os.path.exists(final_path):
+                job.stage_text = 'قص المقطع المحدد (FFmpeg)…'
+                final_path = self._apply_trim(final_path, job.from_s, job.to_s, job)
 
-                if job.cancel_event.is_set():
-                    return
-                job.filename = os.path.basename(final_path)
-                job.final_filepath = final_path
-                job.status = 'done'
-                job.stage_text = 'اكتمل التحميل'
-                job.percent = 100.0
-                job.speed = 0
-                if final_path and os.path.exists(final_path):
-                    job.total_bytes = os.path.getsize(final_path)
-                    job.downloaded_bytes = job.total_bytes
+            if job.cancel_event.is_set():
+                return
+            job.filename = os.path.basename(final_path)
+            job.final_filepath = final_path
+            job.status = 'done'
+            job.stage_text = 'اكتمل التحميل'
+            job.percent = 100.0
+            job.speed = 0
+            if final_path and os.path.exists(final_path):
+                job.total_bytes = os.path.getsize(final_path)
+                job.downloaded_bytes = job.total_bytes
 
-                # Add to history
-                with self._lock:
-                    self._record(job)
+            # Add to history
+            with self._lock:
+                self._record(job)
 
         except Exception as e:
             if not job.cancel_event.is_set():
+                friendly = self._friendly_error(e)
                 job.status = 'error'
-                job.error_msg = str(e)
-                job.stage_text = f"خطأ: {str(e)[:50]}"
+                job.error_msg = friendly
+                job.stage_text = f"خطأ: {friendly[:50]}"
                 with self._lock:
                     self._record(job)
 
@@ -816,10 +915,19 @@ class MajraEngine:
             with self._lock:
                 self._running.discard(job.id)
 
+    @classmethod
+    def _ffmpeg_executable(cls) -> str:
+        ffmpeg_dir = cls._find_ffmpeg_dir()
+        if ffmpeg_dir:
+            candidate = os.path.join(ffmpeg_dir, 'ffmpeg.exe' if os.name == 'nt' else 'ffmpeg')
+            if os.path.isfile(candidate):
+                return candidate
+        return shutil.which('ffmpeg') or 'ffmpeg'
+
     def _run_ffmpeg(self, args, job=None):
         import tempfile
         with tempfile.TemporaryFile() as errors:
-            proc = subprocess.Popen([shutil.which('ffmpeg') or 'ffmpeg', '-nostdin', '-y', *args], stdout=subprocess.DEVNULL, stderr=errors, creationflags=0x08000000 if os.name == 'nt' else 0)
+            proc = subprocess.Popen([self._ffmpeg_executable(), '-nostdin', '-y', *args], stdout=subprocess.DEVNULL, stderr=errors, creationflags=0x08000000 if os.name == 'nt' else 0)
             while proc.poll() is None:
                 if job and job.cancel_event.wait(0.1):
                     proc.terminate()

@@ -2,7 +2,13 @@ import traceback
 
 def log_exc(msg=""):
     try:
-        p = os.path.join(os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__), "crash.log")
+        if os.name == 'nt':
+            log_dir = os.path.dirname(sys.executable if getattr(sys, 'frozen', False) else __file__)
+        else:
+            data_home = os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share')
+            log_dir = os.path.join(data_home, 'majra')
+        os.makedirs(log_dir, exist_ok=True)
+        p = os.path.join(log_dir, "crash.log")
         with open(p, "a", encoding="utf-8") as f:
             f.write(f"--- {time.ctime()} {msg} ---\n" + traceback.format_exc() + "\n\n")
     except Exception:
@@ -55,18 +61,35 @@ def find_browser_exe() -> str:
         "/usr/bin/google-chrome-stable",
         "/usr/bin/chromium",
         "/usr/bin/chromium-browser",
+        "/usr/lib/chromium/chromium",
+        "/usr/lib/chromium-browser/chromium-browser",
         "/usr/bin/microsoft-edge",
         "/usr/bin/microsoft-edge-stable",
         "/usr/bin/brave-browser",
         "/snap/bin/chromium",
+        "/snap/bin/brave",
+        "/var/lib/flatpak/exports/bin/org.chromium.Chromium",
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
     ]
     for p in candidates:
-        if os.path.exists(p):
+        if os.path.exists(p) and os.access(p, os.X_OK):
             return p
     for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser",
                  "microsoft-edge", "microsoft-edge-stable", "brave-browser"):
+        found = shutil.which(name)
+        if found:
+            return found
+    return ""
+
+
+def find_firefox_exe() -> str:
+    import shutil
+    for p in ("/usr/bin/firefox", "/usr/bin/firefox-esr", "/snap/bin/firefox",
+              "/Applications/Firefox.app/Contents/MacOS/firefox"):
+        if os.path.exists(p) and os.access(p, os.X_OK):
+            return p
+    for name in ("firefox", "firefox-esr"):
         found = shutil.which(name)
         if found:
             return found
@@ -89,6 +112,50 @@ def build_app_window_command(browser_exe: str, url: str, profile_dir: str, port:
         "--disable-extensions",
         "--no-first-run",
     ]
+
+
+def open_in_default_browser(url: str) -> bool:
+    import shutil
+    import webbrowser
+    if os.name != "nt":
+        opener = shutil.which("xdg-open")
+        if opener:
+            try:
+                subprocess.Popen([opener, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return True
+            except Exception:
+                pass
+    try:
+        return bool(webbrowser.open(url))
+    except Exception:
+        return False
+
+
+def launch_ui_process(url: str, profile_dir: str):
+    """Launch a dedicated app window; fall back through every available browser/opener.
+
+    Returns the Popen of a dedicated app window (Chromium/Firefox) or None when the
+    system default browser was used (in which case the server relies on heartbeats).
+    """
+    chromium = find_browser_exe()
+    firefox = find_firefox_exe()
+    attempts = []
+    if chromium:
+        attempts.append(("chromium", build_app_window_command(chromium, url, profile_dir, 0)))
+    if firefox:
+        attempts.append(("firefox", build_app_window_command(firefox, url, profile_dir, 0)))
+    for kind, cmd in attempts:
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            time.sleep(1.5)
+            if proc.poll() is None:
+                return proc
+            log_exc(f"{kind} browser exited early with code {proc.returncode}: {cmd[0]}")
+        except Exception:
+            log_exc(f"failed to launch {kind} browser: {cmd[0]}")
+    if open_in_default_browser(url):
+        return None
+    raise RuntimeError("No browser found. Install chromium/chrome or firefox and try again.")
 
 def wait_for_server(port: int, timeout: float = 8.0) -> bool:
     start_time = time.time()
@@ -114,6 +181,9 @@ def run_flask(port: int):
         log_exc("run_flask failed")
 
 def main():
+    if '--version' in sys.argv:
+        print(f"Majra v{server.CURRENT_VERSION}")
+        return
     # Optional local server mode for automated checks and browser-based use.
     if '--headless' in sys.argv:
         run_flask(int(os.environ.get('MAJRA_PORT', '54321')))
@@ -151,15 +221,9 @@ def main():
     except Exception:
         log_exc("start_engine_updater failed")
 
-    browser_exe = find_browser_exe()
-
-    if getattr(sys, 'frozen', False):
-        exe_dir = os.path.dirname(sys.executable)
-    else:
-        exe_dir = base_dir
     profile_dir = os.path.join(server.engine.state_dir, "app_profile")
     os.makedirs(profile_dir, exist_ok=True)
-    
+
     # Remove locks to prevent Chromium from delegating to a zombie process
     for lock_file in ['SingletonLock', 'SingletonCookie']:
         lock_path = os.path.join(profile_dir, lock_file)
@@ -169,12 +233,11 @@ def main():
         except Exception:
             pass
 
-    if browser_exe:
-        # Launch dedicated Standalone Desktop App Window (No address bar, no tabs, no browser UI)
-        cmd = build_app_window_command(browser_exe, f"http://127.0.0.1:{port}", profile_dir, port)
-        proc = subprocess.Popen(cmd)
+    url = f"http://127.0.0.1:{port}"
+    proc = launch_ui_process(url, profile_dir)
 
-        # Monitor the actual window process: the server stays alive as long as the window is open
+    if proc is not None:
+        # Monitor the dedicated app window: the server stays alive as long as the window is open
         try:
             while True:
                 time.sleep(2)
@@ -189,17 +252,12 @@ def main():
                     proc.terminate()
                 except Exception:
                     pass
-
     else:
-        # Fallback to default browser
-        import webbrowser
-        webbrowser.open(f"http://127.0.0.1:{port}")
+        # Default-browser fallback: keep the server alive while the tab heartbeats.
         while True:
             time.sleep(5)
             has_active = any(j.status in ('downloading', 'merging', 'queued', 'meta') for j in server.engine.jobs.values())
-            # In browser fallback mode, only timeout after 15 minutes of inactivity and when no downloads are running
             if not has_active and (time.time() - server.last_heartbeat > 900):
-                print("Inactivity timeout in browser fallback mode, shutting down.")
                 break
 
 if __name__ == '__main__':

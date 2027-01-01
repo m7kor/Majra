@@ -455,7 +455,6 @@ class MajraEngine(
         // (custom mobile UA or forced player_client causes Instagram login walls & YouTube 403!).
         if (attempt == 0) return
 
-        req.addOption("--no-check-certificates")
         req.addOption("--geo-bypass")
         req.addOption("--fragment-retries", "5")
 

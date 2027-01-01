@@ -86,11 +86,30 @@ def active_packages_dir() -> Optional[str]:
     return candidate
 
 
+def _active_engine_compatible(directory: str) -> bool:
+    """Refuse to activate an engine wheel that needs a newer Python than this build."""
+    spec = ""
+    try:
+        with open(os.path.join(directory, "requires_python.txt"), encoding="utf-8") as stream:
+            spec = stream.read().strip()
+    except OSError:
+        data = _read_active() or {}
+        version = normalize_version(str(data.get("yt_dlp") or ""))
+        # yt-dlp 2026.12.12+ dropped Python 3.10 support.
+        if sys.version_info < (3, 11) and version >= normalize_version("2026.12.12"):
+            return False
+    if spec and not python_requirement_supported(spec):
+        return False
+    return True
+
+
 def activate() -> Optional[str]:
     """Prepend the self-updated engine package to sys.path (call before importing yt_dlp)."""
     global _sys_path_activated
     directory = active_packages_dir()
     if not directory:
+        return None
+    if not _active_engine_compatible(directory):
         return None
     if directory in sys.path:
         try:
@@ -143,10 +162,39 @@ def _fetch_json(url: str, timeout: int = 15) -> Dict[str, Any]:
     return data
 
 
+def python_requirement_supported(spec: str) -> bool:
+    """Best-effort check of PEP 440 specifiers such as '>=3.11' against the running Python."""
+    if not spec or not str(spec).strip():
+        return True
+    current = sys.version_info[:3]
+    for clause in str(spec).split(","):
+        clause = clause.strip()
+        match = re.match(r"^(>=|<=|==|!=|>|<)\s*(\d+(?:\.\d+)*)$", clause)
+        if not match:
+            continue
+        op, raw_version = match.groups()
+        wanted = tuple(int(p) for p in raw_version.split("."))
+        have = current[:len(wanted)]
+        if op == ">=" and have < wanted: return False
+        if op == ">" and have <= wanted: return False
+        if op == "<=" and have > wanted: return False
+        if op == "<" and have >= wanted: return False
+        if op == "==" and have != wanted: return False
+        if op == "!=" and have == wanted: return False
+    return True
+
+
 def _pick_wheel(payload: Dict[str, Any], dist_name: str) -> Dict[str, str]:
-    version = str((payload.get("info") or {}).get("version") or "").strip()
+    info = payload.get("info") or {}
+    version = str(info.get("version") or "").strip()
     if not version:
         raise RuntimeError("PyPI did not report a version")
+    requires_python = str(info.get("requires_python") or "").strip()
+    if not python_requirement_supported(requires_python):
+        raise RuntimeError(
+            f"{dist_name} {version} requires Python {requires_python} but this build runs Python "
+            f"{sys.version_info.major}.{sys.version_info.minor}"
+        )
     prefix = dist_name.replace("-", "_") + "-" + version + "-"
     candidates = []
     for item in payload.get("urls") or []:
@@ -170,6 +218,7 @@ def _pick_wheel(payload: Dict[str, Any], dist_name: str) -> Dict[str, str]:
             "url": url,
             "sha256": digest,
             "size": size,
+            "requires_python": requires_python,
         })
     if not candidates:
         raise RuntimeError(f"No wheel found for {dist_name} {version}")
@@ -305,6 +354,8 @@ def perform_update(installed: Optional[str] = None) -> Dict[str, Any]:
                 files += _extract_wheel(ejs_bytes, staging)
             if files <= 0 or not os.path.isfile(os.path.join(staging, "yt_dlp", "version.py")):
                 raise RuntimeError("Downloaded wheel does not contain yt_dlp")
+            with open(os.path.join(staging, "requires_python.txt"), "w", encoding="utf-8") as stream:
+                stream.write(str(wheel.get("requires_python") or ""))
             dir_name = f"yt-dlp-{latest}-{int(time.time())}"
             final_dir = os.path.join(packages_dir, dir_name)
             os.replace(staging, final_dir)
@@ -313,6 +364,7 @@ def perform_update(installed: Optional[str] = None) -> Dict[str, Any]:
                 "yt_dlp": latest,
                 "yt_dlp_ejs": (ejs_wheel or {}).get("version", ""),
                 "dir": os.path.join("packages", dir_name),
+                "requires_python": wheel.get("requires_python", ""),
                 "sha256": wheel["sha256"],
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             }

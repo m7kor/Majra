@@ -59,7 +59,7 @@ document.documentElement.dataset.theme=(t==='light')?'light':'dark';}catch(e){do
         <b>مَجْرَى</b>
         <span>استوديو الوسائط</span>
       </div>
-      <span class="pill version-pill">v3.9.0</span>
+      <span class="pill version-pill">v3.9.1</span>
     </div>
     <div class="topbar-actions">
       <div class="live-chip" id="hdrChip" title="حالة المحرك">
@@ -282,7 +282,7 @@ document.documentElement.dataset.theme=(t==='light')?'light':'dark';}catch(e){do
   </div>
 
   <footer class="footer">
-    <span>مَجْرَى v3.9.0 — مبني للمسرعة والخصوصية. كل شيء يعمل محليًا على جهازك.</span>
+    <span>مَجْرَى v3.9.1 — مبني للمسرعة والخصوصية. كل شيء يعمل محليًا على جهازك.</span>
     <span class="footer-dot"></span>
     <span>تحديثات موقّعة تشفيريًا</span>
   </footer>
@@ -353,6 +353,35 @@ document.documentElement.dataset.theme=(t==='light')?'light':'dark';}catch(e){do
         <svg class="ic"><use href="#i-refresh"/></svg><span id="txtCheckUpdate">التحقق من وجود تحديث الآن</span>
       </button>
       <p class="inline-msg" id="updateCheckMsg"></p>
+    </section>
+
+    <section class="drawer-section">
+      <h3><svg class="ic"><use href="#i-shield"/></svg> كوكيز YouTube / Instagram</h3>
+      <p class="note">عند ظهور رسالة «Sign in to confirm you're not a bot» اختر المتصفح الذي سجّلت فيه الدخول إلى YouTube، أو استورد ملف cookies.txt بصيغة Netscape. تُحفظ الكوكيز محليًا فقط.</p>
+      <div class="engine-card">
+        <div class="engine-row"><span>حالة الكوكيز</span><b id="cookiesStatus" class="mono">—</b></div>
+      </div>
+      <label class="field">
+        <span>قراءة الكوكيز من المتصفح تلقائيًا</span>
+        <select id="cookiesBrowser" class="select">
+          <option value="">بدون (بديل)</option>
+          <option value="edge">Microsoft Edge</option>
+          <option value="chrome">Google Chrome</option>
+          <option value="firefox">Mozilla Firefox</option>
+          <option value="brave">Brave</option>
+          <option value="chromium">Chromium</option>
+          <option value="opera">Opera</option>
+          <option value="vivaldi">Vivaldi</option>
+        </select>
+      </label>
+      <div class="btn-row">
+        <label class="btn btn-outline btn-sm" style="cursor:pointer">
+          <input type="file" id="cookiesFile" accept=".txt,text/plain" hidden>
+          <span>استيراد cookies.txt</span>
+        </label>
+        <button class="btn btn-ghost btn-sm" id="btnClearCookies"><svg class="ic"><use href="#i-trash"/></svg><span>حذف الكوكيز</span></button>
+      </div>
+      <p class="note">قد يتطلب Chrome/Edge إغلاق المتصفح مؤقتًا أثناء القراءة. يمكنك أيضًا تصدير الكوكيز من إضافة متصفح بصيغة Netscape ثم استيراد الملف هنا.</p>
     </section>
 
     <section class="drawer-section">
